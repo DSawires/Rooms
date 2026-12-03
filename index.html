@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#15110e">
+<title>Room Explorer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315110e'/%3E%3Cpath d='M9 22V10h3v9h7v3z' fill='%23d9a45b'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  /* Layout idea: one quiet column, a list of rooms; same walnut-and-brass palette as the walkthroughs. */
+  :root {
+    color-scheme: dark;
+    --ink: #f3ece2;
+    --ink-soft: #c9bdaf;
+    --room: #15110e;
+    --plate: #221a15;
+    --line: rgba(243, 236, 226, 0.16);
+    --brass: #d9a45b;
+    --display: "Marcellus", "Cormorant Garamond", Georgia, serif;
+    --body: "Manrope", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--room); color: var(--ink); font-family: var(--body); }
+  main { max-width: 620px; margin: 0 auto; padding: 56px 20px 40px; display: flex; flex-direction: column; gap: 28px; }
+  h1 { font-family: var(--display); font-weight: 400; font-size: 34px; line-height: 1.1; margin: 0; text-wrap: balance; }
+  p { margin: 0; color: var(--ink-soft); font-size: 15px; line-height: 1.55; max-width: 60ch; }
+  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  a.room { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 18px 18px; background: var(--plate); border: 1px solid var(--line); border-radius: 14px; color: var(--ink); text-decoration: none; }
+  a.room:hover { border-color: var(--brass); }
+  a.room:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+  a.room strong { font-family: var(--display); font-weight: 400; font-size: 21px; }
+  a.room span { color: var(--brass); font-size: 13px; font-weight: 600; white-space: nowrap; }
+  footer { color: var(--ink-soft); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Room Explorer</h1>
+  </header>
+  <p>Walk through a room before it is built. Drag to look around, tap the floor to move, and tap a door or drawer to open it.</p>
+  <ul>
+    <li><a class="room" href="lana-bedroom/"><strong>Lana's bedroom</strong><span>Open the room</span></a></li>
+  </ul>
+  <footer>Life Style Decoration</footer>
+</main>
+</body>
+</html>

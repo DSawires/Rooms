@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#15110e">
+<meta name="description" content="Walk through the bedroom design and open the joinery. By Life Style Decoration.">
+<meta property="og:title" content="Lana's Bedroom 3D Walkthrough">
+<meta property="og:description" content="Walk through the bedroom design and open the joinery. By Life Style Decoration.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315110e'/%3E%3Cpath d='M9 22V10h3v9h7v3z' fill='%23d9a45b'/%3E%3C/svg%3E">
+<title>Lana's Bedroom 3D Walkthrough</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  /* Layout idea: the room fills the screen; a title plate top-left and one control dock at the bottom float over it. */
+  :root {
+    color-scheme: dark;
+    --ink: #f3ece2;          /* text on the plates */
+    --ink-soft: #c9bdaf;     /* secondary text */
+    --plate: rgba(28, 21, 17, 0.72);   /* walnut-black glass behind controls */
+    --line: rgba(243, 236, 226, 0.16);
+    --brass: #d9a45b;        /* accent: active control, hint dots */
+    --room: #15110e;         /* page background behind the canvas */
+    --display: "Marcellus", "Cormorant Garamond", Georgia, serif;
+    --body: "Manrope", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--room); color: var(--ink); font-family: var(--body); overflow: hidden; }
+  #stage { position: fixed; inset: 0; touch-action: none; }
+  canvas { display: block; width: 100%; height: 100%; outline: none; }
+
+  .plate { background: var(--plate); border: 1px solid var(--line); border-radius: 14px;
+           -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  #title { position: fixed; top: calc(16px + env(safe-area-inset-top)); left: calc(16px + env(safe-area-inset-left)); padding: 10px 14px 11px; max-width: min(320px, calc(100% - 32px)); pointer-events: none; }
+  #title h1 { font-family: var(--display); font-weight: 400; font-size: 20px; line-height: 1.15; margin: 0 0 3px; letter-spacing: 0.01em; text-wrap: balance; }
+  #title p { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--ink-soft); }
+
+  #dock { position: fixed; left: calc(16px + env(safe-area-inset-left)); right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; pointer-events: none; }
+  #dock > * { pointer-events: auto; }
+  .group { display: flex; gap: 4px; padding: 4px; }
+  button { font: 600 13px/1 var(--body); color: var(--ink); background: transparent; border: 0; border-radius: 10px; padding: 10px 12px; cursor: pointer; white-space: nowrap; }
+  button:hover { background: rgba(243, 236, 226, 0.08); }
+  button:focus-visible { outline: 2px solid var(--brass); outline-offset: 1px; }
+  button[aria-pressed="true"] { background: var(--brass); color: #1c1511; }
+  #views { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  #views::-webkit-scrollbar { display: none; }
+
+  #vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 52%, rgba(10,6,4,0.34) 100%); }
+  #dots { position: fixed; inset: 0; pointer-events: none; }
+  .dot { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border: 0; padding: 0; border-radius: 50%; background: transparent; pointer-events: auto; }
+  .dot::before { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: var(--brass); box-shadow: 0 0 0 2px rgba(28, 21, 17, 0.7), 0 0 0 5px rgba(217, 164, 91, 0.28); }
+  .dot.open::before { background: var(--ink); box-shadow: 0 0 0 2px rgba(28, 21, 17, 0.7); }
+  .dot:hover { background: transparent; }
+
+  #status { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; font-size: 14px; color: var(--ink-soft); background: var(--room); transition: opacity 0.5s; }
+  #status.done { opacity: 0; pointer-events: none; }
+  #status b { display: block; font-family: var(--display); font-weight: 400; font-size: 24px; color: var(--ink); margin-bottom: 6px; }
+  @media (max-width: 520px) { #title h1 { font-size: 18px; } button { padding: 10px 10px; } }
+  @media (prefers-reduced-motion: reduce) { #status { transition: none; } }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "./vendor/three/build/three.module.min.js",
+    "three/addons/": "./vendor/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="stage"><canvas id="view" tabindex="0" aria-label="3D view of Lana's bedroom. Drag to look around, tap the floor to walk, tap a door or drawer to open it."></canvas></div>
+<div id="vignette" aria-hidden="true"></div>
+<div id="dots" aria-hidden="true"></div>
+
+<div id="title" class="plate">
+  <h1>Lana's bedroom</h1>
+  <p id="hint">Drag to look around. Tap the floor to walk there. Tap a door or drawer to open it.</p>
+</div>
+
+<div id="dock">
+  <div class="group plate" role="group" aria-label="How to move">
+    <button id="mode-walk" aria-pressed="true">Walk</button>
+    <button id="mode-over" aria-pressed="false">Overview</button>
+  </div>
+  <div class="group plate" id="views" role="group" aria-label="Go to a view">
+    <button data-view="entrance">Entrance</button>
+    <button data-view="bed">Bed wall</button>
+    <button data-view="wardrobe">Wardrobe</button>
+    <button data-view="dresser">Dresser</button>
+  </div>
+  <div class="group plate" role="group" aria-label="Doors and drawers">
+    <button id="all">Open all</button>
+    <button id="hints" aria-pressed="true">Hints</button>
+  </div>
+</div>
+
+<div id="status"><div><b>Lana's bedroom</b><span id="status-text">Loading the room…</span></div></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// Room, in metres. Plan x runs along the dresser wall, plan y towards the bed wall; in the scene plan y is -Z.
+const ROOM = { x: 4.4, y: 4.32, h: 2.63 };
+const CENTRE = new THREE.Vector3(ROOM.x / 2, 1.0, -ROOM.y / 2);
+const EYE = 1.55;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const canvas = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.92;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x15110e);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(56, 1, 0.05, 60);
+camera.rotation.order = 'YXZ';
+
+// ---------- light: the lightmap baked in Blender carries the room (daylight, downlights, LED strips, bounce and contact shadow).
+// One weak window-side light adds a little sheen; reflections come from a capture of the room itself (see below).
+const sheen = new THREE.DirectionalLight(0xfff2e0, 0.28); sheen.position.set(-2.5, 3.2, -1.2); sheen.target.position.set(2.4, 0.6, -2.6); scene.add(sheen, sheen.target);
+const lightmap = new THREE.TextureLoader().load('lightmap.jpg', () => { dirty = true; });
+lightmap.flipY = false; lightmap.colorSpace = THREE.SRGBColorSpace; lightmap.channel = 1; lightmap.anisotropy = 4;
+let LM_GAIN = 3.0;      // set from room.json: the lightmap stores light divided by this
+
+// ---------- drawn textures: walnut veneer and dark floor boards
+function canvasTexture(w, h, draw, repeatColorSpace = true) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  if (repeatColorSpace) t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const walnut = canvasTexture(1024, 2048, (g, w, h) => {
+  const base = g.createLinearGradient(0, 0, w, 0);                // slow colour drift across the leaf
+  for (let i = 0; i <= 8; i++) { const v = rnd(); base.addColorStop(i / 8, `rgb(${Math.round(104 + v * 22)},${Math.round(68 + v * 16)},${Math.round(46 + v * 10)})`); }
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 520; i++) {                                 // grain lines run the full height so the tile repeats
+    const x = rnd() * w, wide = 0.5 + rnd() * rnd() * 4.5, dark = rnd() < 0.66, a = 0.04 + rnd() * 0.17;
+    const amp = 1.5 + rnd() * 9, k = 1 + Math.floor(rnd() * 3), ph = rnd() * 6.28;
+    g.strokeStyle = dark ? `rgba(38,22,14,${a})` : `rgba(188,138,98,${a * 0.8})`; g.lineWidth = wide;
+    for (const off of [-w, 0, w]) { g.beginPath();
+      for (let y = 0; y <= h; y += 16) { const xx = x + off + amp * Math.sin(ph + (y / h) * 6.2832 * k); y ? g.lineTo(xx, y) : g.moveTo(xx, y); }
+      g.stroke(); }
+  }
+  for (let i = 0; i < 9; i++) { const x = rnd() * w, bw = 30 + rnd() * 90; const gr = g.createLinearGradient(x, 0, x + bw, 0);   // darker heart streaks
+    gr.addColorStop(0, 'rgba(34,18,12,0)'); gr.addColorStop(0.5, `rgba(34,18,12,${0.12 + rnd() * 0.14})`); gr.addColorStop(1, 'rgba(34,18,12,0)');
+    g.fillStyle = gr; g.fillRect(x, 0, bw, h); }
+  g.fillStyle = 'rgba(24,14,9,0.5)';                              // open pores: short dark dashes along the grain
+  for (let i = 0; i < 9000; i++) g.fillRect(rnd() * w, rnd() * h, 1, 3 + rnd() * 10);
+});
+const walnutRough = canvasTexture(256, 512, (g, w, h) => {      // satin lacquer: sheen varies a little along the grain
+  g.fillStyle = 'rgb(0,128,0)'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 240; i++) { const v = Math.round(96 + rnd() * 70); g.fillStyle = `rgba(0,${v},0,0.5)`; g.fillRect(rnd() * w, 0, 1 + rnd() * 3, h); }
+}, false);
+const boards = canvasTexture(1024, 1024, (g, w, h) => {
+  const rows = 8, rh = h / rows;
+  for (let r = 0; r < rows; r++) { let x = -rnd() * 300;
+    while (x < w) { const len = 260 + rnd() * 380, v = 40 + rnd() * 20;
+      g.fillStyle = `rgb(${v + 16},${v + 1},${v - 9})`; g.fillRect(x, r * rh, len, rh);
+      for (let i = 0; i < 26; i++) { g.fillStyle = rnd() < 0.5 ? `rgba(0,0,0,${0.05 + rnd() * 0.1})` : `rgba(255,214,170,${0.02 + rnd() * 0.04})`; g.fillRect(x, r * rh + rnd() * rh, len, 1 + rnd() * 2); }
+      g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(x, r * rh, 2, rh); x += len; }
+    g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, r * rh, w, 2); }
+});
+const weave = canvasTexture(256, 256, (g, w, h) => {             // fine cloth weave, used as a bump
+  g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
+  for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x += 4) { const v = ((x / 4 + y / 4) % 2 ? 150 : 106) + (rnd() * 30 - 15); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, 4, 4); }
+}, false);
+const rugMap = canvasTexture(1024, 832, (g, w, h) => {           // wool rug: muted field, banded border, speckled pile
+  g.fillStyle = '#6b4a41'; g.fillRect(0, 0, w, h);
+  for (const [inset, col, lw] of [[18, '#bfae94', 10], [44, '#33262a', 5], [60, '#9a7558', 16], [92, '#33262a', 4]]) { g.strokeStyle = col; g.lineWidth = lw; g.strokeRect(inset, inset, w - 2 * inset, h - 2 * inset); }
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 6; i++) { const cx = 190 + i * 129, cy = 160 + j * 128;
+    g.save(); g.translate(cx, cy); g.rotate(Math.PI / 4); g.strokeStyle = 'rgba(217,196,165,0.55)'; g.lineWidth = 3; g.strokeRect(-30, -30, 60, 60);
+    g.fillStyle = (i + j) % 2 ? 'rgba(51,38,42,0.55)' : 'rgba(154,117,88,0.6)'; g.fillRect(-14, -14, 28, 28); g.restore(); }
+  for (let i = 0; i < 26000; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.10)' : 'rgba(255,235,210,0.08)'; g.fillRect(rnd() * w, rnd() * h, 2, 2); }
+});
+const artMap = canvasTexture(640, 512, (g, w, h) => {            // abstract landscape in the room's own colours
+  g.fillStyle = '#d8c7ad'; g.fillRect(0, 0, w, h);
+  const hill = (y0, amp, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(0, h);
+    for (let x = 0; x <= w; x += 8) g.lineTo(x, y0 + amp * Math.sin(x / 90 + y0) + amp * 0.5 * Math.sin(x / 37 + 1)); g.lineTo(w, h); g.fill(); };
+  g.fillStyle = '#b5673f'; g.beginPath(); g.arc(w * 0.68, h * 0.3, 58, 0, 6.2832); g.fill();
+  hill(h * 0.52, 22, '#8f9a86'); hill(h * 0.66, 18, '#5d6f6d'); hill(h * 0.8, 14, '#3a3530');
+  for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(255,255,255,${rnd() * 0.05})`; g.fillRect(rnd() * w, rnd() * h, 2, 2); }
+});
+
+const MAT = {
+  wood: new THREE.MeshStandardMaterial({ map: walnut, roughnessMap: walnutRough, roughness: 0.62, metalness: 0, envMapIntensity: 0.55 }),
+  floor: new THREE.MeshStandardMaterial({ map: boards, roughness: 0.32, envMapIntensity: 0.8 }),
+  rug: new THREE.MeshStandardMaterial({ map: rugMap, roughness: 1, envMapIntensity: 0.15 }),
+  art: new THREE.MeshStandardMaterial({ map: artMap, roughness: 0.9, envMapIntensity: 0.15 }),
+  tint: new THREE.MeshStandardMaterial({ color: 0x4b3a2c, transparent: true, opacity: 0.3, roughness: 0.03, metalness: 0.1, depthWrite: false, envMapIntensity: 1.6 }),
+  pane: new THREE.MeshStandardMaterial({ color: 0xdfeaf2, transparent: true, opacity: 0.1, roughness: 0.02, depthWrite: false, envMapIntensity: 1.2 }),
+  led: new THREE.MeshBasicMaterial({ color: 0xffdcae, toneMapped: false }),
+  spot: new THREE.MeshBasicMaterial({ color: 0xfff1dc, toneMapped: false }),
+  sky: new THREE.MeshBasicMaterial({ color: 0xdcecff, toneMapped: false }),
+  curtain: new THREE.MeshStandardMaterial({ color: 0xf1ede4, roughness: 0.95, side: THREE.DoubleSide, transparent: true, opacity: 0.93, envMapIntensity: 0.2 }),
+};
+const SWAP = { 'Oak veneer': 'wood', 'Oak veneer, horizontal grain': 'wood', 'Dark timber floor': 'floor', 'Rug': 'rug', 'Artwork canvas': 'art', 'Tinted glass': 'tint', 'Window glass': 'pane', 'Mirror': 'mirror',
+               'LED warm white': 'led', 'Downlight': 'spot', 'Sky outside': 'sky', 'Curtain': 'curtain' };
+const CLOTH = /^(Bedding|Bed velvet|Duvet|Linen|Bench fabric$|Garment|Folded linen|Olive velvet)/;   // these get the weave bump
+const UNLIT = new Set(['tint', 'pane', 'mirror', 'led', 'spot', 'sky']);
+
+// Give a mesh texture coordinates from its own faces: grain runs up vertical faces and along the length of horizontal ones.
+function projectUV(mesh, kind, across = false) {   // across: grain runs horizontally (drawer fronts)
+  mesh.updateWorldMatrix(true, false);
+  const geo = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+  const pos = geo.attributes.position, uv = new Float32Array(pos.count * 2);
+  const box = new THREE.Box3().setFromBufferAttribute(pos).applyMatrix4(mesh.matrixWorld), size = box.getSize(new THREE.Vector3());
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), e = new THREE.Vector3();
+  const shift = kind === 'wood' ? rnd() : 0, SU = kind === 'cloth' ? 0.16 : 0.62, SV = kind === 'cloth' ? 0.16 : 2.3;
+  for (let i = 0; i < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld); b.fromBufferAttribute(pos, i + 1).applyMatrix4(mesh.matrixWorld); c.fromBufferAttribute(pos, i + 2).applyMatrix4(mesh.matrixWorld);
+    n.subVectors(b, a).cross(e.subVectors(c, a)); const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+    [a, b, c].forEach((p, k) => { let u, v;
+      if (kind === 'floor') { u = p.x / 2.2; v = p.z / 2.2; }
+      else if (kind === 'rug') { u = (p.x - box.min.x) / size.x; v = (p.z - box.min.z) / size.z; }
+      else if (kind === 'art') { u = (p.x - box.min.x) / size.x; v = (p.y - box.min.y) / size.y; }
+      else if (ay >= ax && ay >= az) { if (size.x >= size.z) { u = p.z / SU; v = p.x / SV; } else { u = p.x / SU; v = p.z / SV; } }
+      else if (ax >= az) { if (across) { u = p.y / SU; v = p.z / SV; } else { u = p.z / SU; v = p.y / SV; } }
+      else if (across) { u = p.y / SU; v = p.x / SV; }
+      else { u = p.x / SU; v = p.y / SV; }
+      uv[(i + k) * 2] = u + shift; uv[(i + k) * 2 + 1] = v; });
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); mesh.geometry = geo;
+}
+
+// ---------- doors and drawers
+const groups = new Map();           // name -> { name, kind, pivot, t, open, inside, anchor, dot }
+const shell = [];                   // walls, window, curtains: { obj, normal } for the cut-away overview
+let ceiling = null, floorNames = new Set(['Floor']); const ceilingFittings = [];
+
+function wallSide(name) {
+  if (/^(Wall A|Window|Curtain|Sky|Skirting wall A|Cornice wall A)/.test(name)) return new THREE.Vector3(-1, 0, 0);
+  if (/^(Wall B|Cornice wall B)/.test(name)) return new THREE.Vector3(0, 0, -1);
+  if (/^(Wall C|Passage wall|Entrance lintel|Cornice wall C)/.test(name)) return new THREE.Vector3(1, 0, 0);
+  if (/^(Wall D|TV|Full-length mirror|Vanity mirror|Skirting wall D|Cornice wall D)/.test(name)) return new THREE.Vector3(0, 0, 1);
+  return null;
+}
+
+// A wall mirror: draws the room again from the mirrored viewpoint into a texture, cut off at the glass by a clipping plane.
+class Mirror extends THREE.Mesh {
+  constructor(width, height, px) {
+    const target = new THREE.WebGLRenderTarget(Math.round(px * width / height), px, { samples: 4, type: THREE.HalfFloatType });
+    const material = new THREE.ShaderMaterial({
+      uniforms: { tDiffuse: { value: target.texture }, textureMatrix: { value: new THREE.Matrix4() }, tint: { value: new THREE.Color(0.92, 0.93, 0.92) } },
+      vertexShader: 'uniform mat4 textureMatrix; varying vec4 vUv; void main() { vUv = textureMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform sampler2D tDiffuse; uniform vec3 tint; varying vec4 vUv;\n#include <common>\nvoid main() { gl_FragColor = vec4(texture2DProj(tDiffuse, vUv).rgb * tint, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+    });
+    super(new THREE.PlaneGeometry(width, height), material);
+    this.target = target; this.eye = new THREE.PerspectiveCamera(); this.eye.userData.mirror = true; this.cut = new THREE.Plane();
+  }
+  onBeforeRender(renderer, scene, camera) {
+    if (camera.userData.mirror || this.busy) return;
+    const here = new THREE.Vector3().setFromMatrixPosition(this.matrixWorld), normal = new THREE.Vector3(0, 0, 1).transformDirection(this.matrixWorld);
+    const camPos = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld), view = here.clone().sub(camPos);
+    if (view.dot(normal) > 0) return;                              // seen from behind
+    view.reflect(normal).negate().add(here);
+    const rot = new THREE.Matrix4().extractRotation(camera.matrixWorld);
+    const ahead = new THREE.Vector3(0, 0, -1).applyMatrix4(rot).add(camPos), aim = here.clone().sub(ahead).reflect(normal).negate().add(here);
+    const eye = this.eye; eye.position.copy(view); eye.up.set(0, 1, 0).applyMatrix4(rot).reflect(normal); eye.lookAt(aim);
+    eye.near = camera.near; eye.far = camera.far; eye.updateMatrixWorld(); eye.projectionMatrix.copy(camera.projectionMatrix); eye.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+    this.material.uniforms.textureMatrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse).multiply(this.matrixWorld);
+    this.cut.setFromNormalAndCoplanarPoint(normal, here);
+    const keepTarget = renderer.getRenderTarget(), keepPlanes = renderer.clippingPlanes;
+    this.busy = true; this.visible = false; renderer.clippingPlanes = [this.cut];
+    renderer.setRenderTarget(this.target); renderer.clear(); renderer.render(scene, eye);
+    renderer.setRenderTarget(keepTarget); renderer.clippingPlanes = keepPlanes; this.visible = true; this.busy = false;
+  }
+}
+function addMirror(mesh, name) {
+  const box = new THREE.Box3().setFromObject(mesh), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+  const glass = new Mirror(size.x, size.y, Math.min(1024, Math.round(560 * renderer.getPixelRatio())));
+  glass.position.set(c.x, c.y, box.min.z - 0.002); glass.rotation.y = Math.PI; glass.name = name; scene.add(glass);
+  mesh.visible = false; shell.push({ obj: glass, normal: new THREE.Vector3(0, 0, 1) });
+}
+
+function prepare(root) {
+  scene.add(root); root.updateMatrixWorld(true);
+  const meshes = []; root.traverse(o => { if (o.isMesh) meshes.push(o); });
+  for (const m of meshes) {
+    let tagged = m; while (tagged && tagged.userData.coll === undefined && tagged.parent) tagged = tagged.parent;
+    const info = tagged ? tagged.userData : {}; const name = tagged ? tagged.name.replace(/_/g, ' ') : m.name;
+    const kind = SWAP[m.material.name], cloth = !kind && CLOTH.test(m.material.name);
+    if (info.lm && !m.geometry.attributes.uv1 && m.geometry.attributes.uv) m.geometry.setAttribute('uv1', m.geometry.attributes.uv);   // the lightmap set travels alone
+    if (kind === 'wood' || kind === 'floor' || kind === 'rug' || kind === 'art') projectUV(m, kind, kind === 'wood' && (info.kind === 'slide' || /horizontal/.test(m.material.name))); else if (cloth) projectUV(m, 'cloth');
+    if (kind === 'mirror') { addMirror(m, name); continue; }
+    if (kind) m.material = MAT[kind];
+    else { if (cloth) { m.material.bumpMap = weave; m.material.bumpScale = 1.4; } m.material.envMapIntensity = cloth ? 0.25 : 0.5; }
+    if (info.lm && !UNLIT.has(kind)) { m.material.lightMap = lightmap; m.material.lightMapIntensity = Math.PI * LM_GAIN; }
+    if (/^Ceiling/.test(name)) ceiling = tagged; if (/^Downlight/.test(name)) ceilingFittings.push(tagged);
+    if (/^Rug/.test(name)) floorNames.add(m.uuid); if (name === 'Floor') floorNames.add(m.uuid);
+    const normal = wallSide(name); if (normal) shell.push({ obj: tagged, normal });
+    if (info.grp) {
+      let g = groups.get(info.grp);
+      if (!g) { g = { name: info.grp, kind: info.kind, inside: info.inside || null, t: 0, open: false, parts: [], info }; groups.set(info.grp, g); }
+      g.parts.push(tagged); m.userData.group = g;
+    }
+  }
+  for (const g of groups.values()) {
+    const pivot = new THREE.Group(); const i = g.info;
+    if (g.kind === 'hinge') { pivot.position.set(i.hx / 1000, 0, -i.hy / 1000); g.angle = THREE.MathUtils.degToRad(i.ang); }
+    else g.travel = new THREE.Vector3(i.dx / 1000, 0, -i.dy / 1000);
+    scene.add(pivot); pivot.updateMatrixWorld(true);
+    const box = new THREE.Box3(); g.parts.forEach(p => { box.expandByObject(p); pivot.attach(p); });
+    g.pivot = pivot; g.home = pivot.position.clone();
+    g.anchor = new THREE.Object3D(); scene.add(g.anchor); g.anchor.position.copy(box.getCenter(new THREE.Vector3())); pivot.attach(g.anchor);
+    const dot = document.createElement('button'); dot.className = 'dot'; dot.tabIndex = -1; dot.title = g.name;
+    dot.addEventListener('click', ev => { ev.stopPropagation(); toggle(g); });
+    document.getElementById('dots').appendChild(dot); g.dot = dot;
+  }
+}
+
+function setOpen(g, open) {
+  if (open && g.inside) { const p = groups.get(g.inside); if (p && !p.open) setOpen(p, true); }
+  if (!open) for (const c of groups.values()) if (c.inside === g.name && c.open) setOpen(c, false);
+  g.open = open; g.dot.classList.toggle('open', open); dirty = true; syncAllButton();
+}
+function toggle(g) { setOpen(g, !g.open); }
+function syncAllButton() { const any = [...groups.values()].some(g => g.open); document.getElementById('all').textContent = any ? 'Close all' : 'Open all'; }
+
+function stepGroups(dt) {
+  let moving = false;
+  for (const g of groups.values()) {
+    let target = g.open ? 1 : 0;
+    if (g.open && g.inside && groups.get(g.inside).t < 0.85) target = g.t;                       // wait for the door in front
+    if (!g.open) for (const c of groups.values()) if (c.inside === g.name && c.t > 0.05) target = g.t;   // wait for the drawers
+    if (Math.abs(target - g.t) > 0.0005) {
+      g.t = reduceMotion ? target : g.t + (target - g.t) * Math.min(1, dt * 7); if (Math.abs(target - g.t) < 0.002) g.t = target; moving = true;
+      const s = g.t * g.t * (3 - 2 * g.t);
+      if (g.kind === 'hinge') g.pivot.rotation.y = s * g.angle; else g.pivot.position.copy(g.home).addScaledVector(g.travel, s);
+    } else if (target !== g.t) { g.t = target; moving = true; }
+  }
+  return moving;
+}
+
+// ---------- moving about
+const walk = { x: 4.0, y: 0.62, yaw: 0, pitch: -0.06, fov: 56, to: null };
+const orbit = { az: -0.78, pol: 0.92, dist: 9.2 };
+let mode = 'walk', dirty = true, hintsOn = true;
+const VIEWS = { entrance: [4.02, 0.62, 1.5, 3.4, 1.05], bed: [2.3, 0.72, 2.15, 4.3, 1.2], wardrobe: [1.75, 1.2, 4.3, 2.9, 1.15], dresser: [2.75, 2.45, 1.65, 0.0, 0.85] };
+function lookFrom(px, py, tx, ty, th) { const dx = tx - px, dz = -(ty - py); return { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(th - EYE, Math.hypot(dx, dz)) }; }
+function goView(name, instant) {
+  const [px, py, tx, ty, th] = VIEWS[name]; const l = lookFrom(px, py, tx, ty, th);
+  setMode('walk');
+  if (instant || reduceMotion) { Object.assign(walk, { x: px, y: py, yaw: l.yaw, pitch: l.pitch, to: null }); }
+  else { let dy = l.yaw - walk.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); walk.to = { x0: walk.x, y0: walk.y, yaw0: walk.yaw, pitch0: walk.pitch, x: px, y: py, yaw: walk.yaw + dy, pitch: l.pitch, k: 0 }; }
+  dirty = true;
+}
+function walkTo(px, py) {
+  px = THREE.MathUtils.clamp(px, 0.35, ROOM.x - 0.35); py = THREE.MathUtils.clamp(py, 0.35, ROOM.y - 0.35);
+  if (reduceMotion) { walk.x = px; walk.y = py; } else walk.to = { x0: walk.x, y0: walk.y, yaw0: walk.yaw, pitch0: walk.pitch, x: px, y: py, yaw: walk.yaw, pitch: walk.pitch, k: 0 };
+  dirty = true;
+}
+function setMode(m) {
+  mode = m; dirty = true;
+  document.getElementById('mode-walk').setAttribute('aria-pressed', m === 'walk'); document.getElementById('mode-over').setAttribute('aria-pressed', m === 'over');
+  document.getElementById('hint').textContent = m === 'walk'
+    ? 'Drag to look around. Tap the floor to walk there. Tap a door or drawer to open it.'
+    : 'Drag to turn the room, pinch or scroll to zoom. Tap a door or drawer to open it.';
+}
+function placeCamera(dt) {
+  if (mode === 'walk') {
+    if (walk.to) { const t = walk.to; t.k = Math.min(1, t.k + dt / 0.75); const s = t.k * t.k * (3 - 2 * t.k);
+      walk.x = t.x0 + (t.x - t.x0) * s; walk.y = t.y0 + (t.y - t.y0) * s; walk.yaw = t.yaw0 + (t.yaw - t.yaw0) * s; walk.pitch = t.pitch0 + (t.pitch - t.pitch0) * s;
+      if (t.k >= 1) walk.to = null; dirty = true; }
+    camera.position.set(walk.x, EYE, -walk.y); camera.rotation.set(walk.pitch, walk.yaw, 0);
+    const portrait = camera.aspect < 0.8; camera.fov = walk.fov + (portrait ? 14 : 0);
+    if (ceiling) ceiling.visible = true; for (const f of ceilingFittings) f.visible = true; for (const s of shell) s.obj.visible = true;
+  } else {
+    const sp = Math.sin(orbit.pol), cp = Math.cos(orbit.pol);
+    camera.position.set(CENTRE.x + orbit.dist * sp * Math.sin(orbit.az), CENTRE.y + orbit.dist * cp, CENTRE.z + orbit.dist * sp * Math.cos(orbit.az));
+    camera.fov = camera.aspect < 0.8 ? 48 : 36; camera.lookAt(CENTRE);
+    if (ceiling) ceiling.visible = false; for (const f of ceilingFittings) f.visible = false;
+    const from = camera.position.clone().sub(CENTRE); for (const s of shell) s.obj.visible = from.dot(s.normal) < 0.6;
+  }
+  camera.updateProjectionMatrix();
+}
+
+// ---------- touch, mouse and keys
+const pointers = new Map(); let gesture = null;
+const ray = new THREE.Raycaster();
+function isShown(o) { for (; o; o = o.parent) if (!o.visible) return false; return true; }
+function tap(clientX, clientY) {
+  const r = canvas.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
+  const hit = ray.intersectObjects(scene.children, true).find(h => h.object.isMesh && isShown(h.object)); if (!hit) return;
+  if (hit.object.userData.group) return toggle(hit.object.userData.group);
+  if (mode === 'walk' && floorNames.has(hit.object.uuid)) walkTo(hit.point.x, -hit.point.z);
+}
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) gesture = { x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: 0 };
+  else if (pointers.size === 2) { const [a, b] = [...pointers.values()]; gesture = { pinch: Math.hypot(a.x - b.x, a.y - b.y), fov0: walk.fov, dist0: orbit.dist, moved: 99 }; }
+});
+canvas.addEventListener('pointermove', e => {
+  const p = pointers.get(e.pointerId); if (!p || !gesture) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  if (pointers.size === 2 && gesture.pinch) {
+    const [a, b] = [...pointers.values()]; const k = gesture.pinch / Math.max(20, Math.hypot(a.x - b.x, a.y - b.y));
+    if (mode === 'walk') walk.fov = THREE.MathUtils.clamp(gesture.fov0 * k, 30, 78); else orbit.dist = THREE.MathUtils.clamp(gesture.dist0 * k, 5, 14);
+  } else if (pointers.size === 1) {
+    gesture.moved += Math.abs(dx) + Math.abs(dy); if (gesture.moved < 6) return;
+    if (mode === 'walk') { const k = 0.0042 * (walk.fov / 56); walk.to = null; walk.yaw += dx * k; walk.pitch = THREE.MathUtils.clamp(walk.pitch + dy * k, -1.25, 1.25); }
+    else { orbit.az -= dx * 0.006; orbit.pol = THREE.MathUtils.clamp(orbit.pol - dy * 0.005, 0.12, 1.42); }
+  }
+  dirty = true;
+});
+function release(e) {
+  if (!pointers.has(e.pointerId)) return; pointers.delete(e.pointerId);
+  if (gesture && !gesture.pinch && gesture.moved < 6 && performance.now() - gesture.t0 < 450 && e.type === 'pointerup') tap(e.clientX, e.clientY);
+  if (pointers.size === 0) gesture = null; else if (pointers.size === 1) { const [a] = [...pointers.values()]; gesture = { x0: a.x, y0: a.y, t0: 0, moved: 99 }; }
+}
+canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
+canvas.addEventListener('wheel', e => { e.preventDefault(); const k = Math.exp(e.deltaY * 0.0012);
+  if (mode === 'walk') walk.fov = THREE.MathUtils.clamp(walk.fov * k, 30, 78); else orbit.dist = THREE.MathUtils.clamp(orbit.dist * k, 5, 14); dirty = true; }, { passive: false });
+canvas.addEventListener('keydown', e => {
+  const step = { ArrowLeft: [0.12, 0], ArrowRight: [-0.12, 0], ArrowUp: [0, 0.35], ArrowDown: [0, -0.35] }[e.key]; if (!step) return; e.preventDefault();
+  if (mode === 'walk') { walk.yaw += step[0]; if (step[1]) walkTo(walk.x - Math.sin(walk.yaw) * step[1], walk.y + Math.cos(walk.yaw) * step[1]); }
+  else { orbit.az += step[0]; orbit.pol = THREE.MathUtils.clamp(orbit.pol - step[1] * 0.3, 0.12, 1.42); }
+  dirty = true;
+});
+document.getElementById('mode-walk').addEventListener('click', () => setMode('walk'));
+document.getElementById('mode-over').addEventListener('click', () => setMode('over'));
+document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => goView(b.dataset.view)));
+document.getElementById('all').addEventListener('click', () => { const any = [...groups.values()].some(g => g.open); for (const g of groups.values()) setOpen(g, !any); });
+document.getElementById('hints').addEventListener('click', e => { hintsOn = !hintsOn; e.currentTarget.setAttribute('aria-pressed', hintsOn); dirty = true; });
+
+// Reflections: photograph the lit room once from its centre and use that as the environment for every glossy surface.
+function captureRoom() {
+  const target = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const probe = new THREE.CubeCamera(0.05, 30, target); probe.position.set(2.05, 1.35, -1.9); scene.add(probe);
+  const go = () => { probe.update(renderer, scene); scene.environment = pmrem.fromCubemap(target.texture).texture; dirty = true; };
+  go(); setTimeout(go, 1200);                                   // again once the lightmap image has arrived
+}
+
+// ---------- hint dots follow the doors and drawers
+const v3 = new THREE.Vector3(), camDir = new THREE.Vector3();
+function placeDots(w, h) {
+  camera.getWorldDirection(camDir);
+  for (const g of groups.values()) {
+    const blocked = g.inside && groups.get(g.inside).t < 0.6;
+    g.anchor.getWorldPosition(v3); const ahead = v3.clone().sub(camera.position).dot(camDir) > 0.2; v3.project(camera);
+    const show = hintsOn && !blocked && ahead && Math.abs(v3.x) < 1 && Math.abs(v3.y) < 1;
+    g.dot.style.display = show ? '' : 'none';
+    if (show) g.dot.style.transform = `translate(${((v3.x + 1) / 2) * w}px, ${((1 - v3.y) / 2) * h}px)`;
+  }
+}
+
+// ---------- frame loop: draws only when something changed
+function resize() { const w = canvas.clientWidth, h = canvas.clientHeight; if (canvas.width !== Math.floor(w * renderer.getPixelRatio()) || canvas.height !== Math.floor(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / h; dirty = true; } }
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; resize();
+  if (stepGroups(dt)) dirty = true;
+  if (dirty || walk.to) { dirty = false; placeCamera(dt); renderer.render(scene, camera); placeDots(canvas.clientWidth, canvas.clientHeight); }
+  requestAnimationFrame(frame);
+}
+
+// the model travels as base64 inside room.json (the host serves JSON, not .glb)
+const fail = err => { document.getElementById('status-text').textContent = 'The room model did not load. Reload the page to try again.'; console.error(err); };
+fetch('room.json').then(r => { if (!r.ok) throw new Error('room.json ' + r.status); return r.json(); }).then(j => {
+  const bin = atob(j.data), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  new GLTFLoader().parse(bytes.buffer, '', gltf => {
+  LM_GAIN = j.lightmapGain || LM_GAIN;
+  prepare(gltf.scene); goView('entrance', true); syncAllButton(); captureRoom();
+  document.getElementById('status').classList.add('done'); requestAnimationFrame(frame);
+  window.viewer = { groups, setOpen, setMode, goView, orbit, walk, redraw: () => { dirty = true; } };
+  }, fail);
+}).catch(fail);
+</script>
+</body>
+</html>
