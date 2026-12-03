@@ -1,0 +1,7 @@
+[
+  {"id": "entrance", "name": "Entrance",          "x": 4.00, "y": 0.72},
+  {"id": "foot",     "name": "Foot of the bed",   "x": 1.60, "y": 1.12},
+  {"id": "wardrobe", "name": "By the wardrobe",   "x": 3.15, "y": 2.85},
+  {"id": "window",   "name": "By the window",     "x": 0.55, "y": 1.55},
+  {"id": "vanity",   "name": "Vanity",            "x": 3.05, "y": 1.35}
+]

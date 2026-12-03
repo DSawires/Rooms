@@ -68,6 +68,15 @@
   .seg button { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 8px; }
   .seg i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px rgba(0,0,0,0.35); flex: none; }
   #opt[aria-expanded="true"] { background: rgba(243, 236, 226, 0.14); }
+  /* photo spots: a ring on the floor where a 360-degree photo was taken */
+  .spot { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 0; padding: 0; border-radius: 50%; background: transparent; pointer-events: auto; }
+  .spot::before { content: ""; position: absolute; inset: 7px; border-radius: 50%; border: 2px solid var(--ink); background: rgba(28, 21, 17, 0.55); box-shadow: 0 0 0 4px rgba(28, 21, 17, 0.25); }
+  .spot::after { content: "360"; position: absolute; inset: 0; display: grid; place-items: center; font: 700 9.5px/1 var(--body); letter-spacing: 0.02em; color: var(--ink); }
+  .spot:hover { background: transparent; } .spot:hover::before { border-color: var(--brass); }
+  #photobar { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 14px; max-width: calc(100% - 32px); }
+  #photobar span { font-size: 13px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #photobar b { color: var(--ink); font-weight: 600; }
+  #photobar[hidden], #dock[hidden] { display: none; }
   @media (max-width: 520px) { #title h1 { font-size: 18px; } button { padding: 10px 10px; } .row { grid-template-columns: 70px 1fr; } }
   @media (prefers-reduced-motion: reduce) { #status { transition: none; } }
 </style>
@@ -112,6 +121,8 @@
     <button id="opt" aria-expanded="false" aria-controls="sheet">Options</button>
   </div>
 </div>
+
+<div id="photobar" class="plate" hidden><span><b id="photo-name"></b> · 360° photo</span><button id="photo-back">Back to the room</button></div>
 
 <div id="status"><div><b>Lana's bedroom</b><span id="status-text">Loading the room…</span></div></div>
 
@@ -460,6 +471,7 @@ const pointers = new Map(); let gesture = null;
 const ray = new THREE.Raycaster();
 function isShown(o) { for (; o; o = o.parent) if (!o.visible) return false; return true; }
 function tap(clientX, clientY) {
+  if (photo.active) return;
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
   const hit = ray.intersectObjects(scene.children, true).find(h => h.object.isMesh && isShown(h.object)); if (!hit) return;
@@ -494,7 +506,7 @@ canvas.addEventListener('wheel', e => { e.preventDefault(); const k = Math.exp(e
   if (mode === 'walk') walk.fov = THREE.MathUtils.clamp(walk.fov * k, 30, 78); else orbit.dist = THREE.MathUtils.clamp(orbit.dist * k, 5, 14); dirty = true; }, { passive: false });
 canvas.addEventListener('keydown', e => {
   const step = { ArrowLeft: [0.12, 0], ArrowRight: [-0.12, 0], ArrowUp: [0, 0.35], ArrowDown: [0, -0.35] }[e.key]; if (!step) return; e.preventDefault();
-  if (mode === 'walk') { walk.yaw += step[0]; if (step[1]) walkTo(walk.x - Math.sin(walk.yaw) * step[1], walk.y + Math.cos(walk.yaw) * step[1]); }
+  if (mode === 'walk') { walk.yaw += step[0]; if (step[1] && !photo.active) walkTo(walk.x - Math.sin(walk.yaw) * step[1], walk.y + Math.cos(walk.yaw) * step[1]); }
   else { orbit.az += step[0]; orbit.pol = THREE.MathUtils.clamp(orbit.pol - step[1] * 0.3, 0.12, 1.42); }
   dirty = true;
 });
@@ -584,11 +596,67 @@ async function setLook(changes) {
   if (tex) applyLightmap(tex, key);
   applyInPlace(); writeAddress(); syncSheet(); notice(''); recapture(); updatePhotoSpots(); dirty = true;
 }
-let updatePhotoSpots = () => {};
+// ---------- photo spots: 360-degree path-traced photos taken at a few standing points (spots.json, pano/<id>.jpg).
+// They show the default finishes by daylight, so their markers only appear in that look. The photo is drawn on the inside
+// of a sphere around the camera, faded over the live room; once it is fully in, the room is not drawn at all.
+const photoScene = new THREE.Scene();
+const photo = { spots: [], active: null, sphere: null, alpha: 0, target: 0, token: 0 };
+fetch('spots.json').then(r => r.ok ? r.json() : []).then(list => {
+  photo.spots = list;
+  for (const sp of list) { const b = document.createElement('button'); b.className = 'spot'; b.title = sp.name + ' (360° photo)'; b.tabIndex = -1;
+    b.addEventListener('click', ev => { ev.stopPropagation(); enterPhoto(sp.id); }); document.getElementById('dots').appendChild(b); sp.marker = b; }
+  updatePhotoSpots();
+}).catch(() => {});
+function updatePhotoSpots() { dirty = true; }
+const sightRay = new THREE.Raycaster();
+function placeSpots(w, h) {
+  const show = !photo.active && mode === 'walk' && isDefaultLook() && hintsOn;
+  for (const sp of photo.spots) {
+    let vis = show;
+    if (vis) { v3.set(sp.x, 0.02, -sp.y); const away = Math.hypot(sp.x - walk.x, sp.y - walk.y), toSpot = v3.clone().sub(camera.position), ahead = toSpot.dot(camDir) > 0.3;
+      const p = v3.clone(); v3.project(camera);
+      vis = away > 0.6 && ahead && Math.abs(v3.x) < 0.94 && v3.y > -0.62 && v3.y < 0.9;   // on screen, and not under the dock
+      if (vis) { const d = toSpot.length(); sightRay.set(camera.position, toSpot.normalize()); sightRay.far = d - 0.05;   // and nothing in the way
+        vis = !sightRay.intersectObjects(scene.children, true).some(h => h.object.isMesh && !floorNames.has(h.object.uuid) && isShown(h.object) && !(h.object instanceof Mirror)); } }
+    sp.marker.style.display = vis ? '' : 'none';
+    if (vis) sp.marker.style.transform = `translate(${((v3.x + 1) / 2) * w}px, ${((1 - v3.y) / 2) * h}px)`;
+  }
+}
+async function enterPhoto(id) {
+  const sp = photo.spots.find(s => s.id === id); if (!sp || photo.active || !isDefaultLook()) return;
+  const token = ++photo.token; document.getElementById('sheet').hidden = true; document.getElementById('opt').setAttribute('aria-expanded', false);
+  setMode('walk'); walkTo(sp.x, sp.y); walk.to && (walk.to.x = sp.x, walk.to.y = sp.y);              // the spot itself, not clamped
+  notice('Loading the photo…');
+  let tex;
+  try { tex = await new THREE.TextureLoader().loadAsync(`pano/${sp.id}.jpg`); }
+  catch (err) { if (token === photo.token) { notice('The photo did not load. Check the connection and try again.'); setTimeout(() => notice(''), 4000); } console.error(err); return; }
+  if (token !== photo.token) { tex.dispose(); return; }
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const geo = new THREE.SphereGeometry(5, 96, 48); geo.scale(-1, 1, 1);                  // seen from inside
+  const sphere = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, transparent: true, opacity: 0, depthTest: false, depthWrite: false }));
+  sphere.rotation.y = -Math.PI / 2;                                                       // the photo's centre looks along plan +y (see render_panos.py)
+  photoScene.add(sphere); photo.sphere = sphere; photo.active = sp; photo.target = 1;
+  walk.x = sp.x; walk.y = sp.y; walk.to = null;
+  notice(''); document.getElementById('dock').hidden = true; document.getElementById('dots').hidden = true;
+  document.getElementById('photo-name').textContent = sp.name; document.getElementById('photobar').hidden = false;
+  document.getElementById('hint').textContent = 'Drag to look around, pinch or scroll to zoom.'; dirty = true;
+}
+function exitPhoto() {
+  if (!photo.active) return; photo.token++; photo.target = 0;
+  document.getElementById('photobar').hidden = true; document.getElementById('dock').hidden = false; document.getElementById('dots').hidden = false; setMode('walk');
+}
+function stepPhoto(dt) {
+  if (photo.alpha === photo.target) return false;
+  const k = reduceMotion ? 1 : dt / 0.6; photo.alpha = photo.target > photo.alpha ? Math.min(photo.target, photo.alpha + k) : Math.max(photo.target, photo.alpha - k);
+  if (photo.sphere) photo.sphere.material.opacity = photo.alpha;
+  if (photo.alpha === 0 && photo.sphere) { photoScene.remove(photo.sphere); photo.sphere.geometry.dispose(); photo.sphere.material.map.dispose(); photo.sphere.material.dispose(); photo.sphere = null; photo.active = null; }
+  return true;
+}
+document.getElementById('photo-back').addEventListener('click', exitPhoto);
 for (const seg of document.querySelectorAll('#sheet .seg')) for (const b of seg.querySelectorAll('button'))
   b.addEventListener('click', () => { if (look[seg.dataset.key] !== b.dataset.val) setLook({ [seg.dataset.key]: b.dataset.val }); });
 document.getElementById('opt').addEventListener('click', e => { const sh = document.getElementById('sheet'); sh.hidden = !sh.hidden; e.currentTarget.setAttribute('aria-expanded', !sh.hidden); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { document.getElementById('sheet').hidden = true; document.getElementById('opt').setAttribute('aria-expanded', false); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { exitPhoto(); document.getElementById('sheet').hidden = true; document.getElementById('opt').setAttribute('aria-expanded', false); } });
 
 // ---------- hint dots follow the doors and drawers
 const v3 = new THREE.Vector3(), camDir = new THREE.Vector3();
@@ -608,8 +676,11 @@ function resize() { const w = canvas.clientWidth, h = canvas.clientHeight; if (c
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; resize();
-  if (stepGroups(dt)) dirty = true;
-  if (dirty || walk.to) { dirty = false; placeCamera(dt); renderer.render(scene, camera); placeDots(canvas.clientWidth, canvas.clientHeight); }
+  if (stepGroups(dt)) dirty = true; if (stepPhoto(dt)) dirty = true;
+  if (dirty || walk.to) { dirty = false; placeCamera(dt);
+    if (photo.alpha < 1) renderer.render(scene, camera);
+    if (photo.sphere && photo.alpha > 0) { photo.sphere.position.copy(camera.position); renderer.autoClear = photo.alpha >= 1; renderer.render(photoScene, camera); renderer.autoClear = true; }
+    placeDots(canvas.clientWidth, canvas.clientHeight); placeSpots(canvas.clientWidth, canvas.clientHeight); }
   requestAnimationFrame(frame);
 }
 
@@ -625,7 +696,7 @@ fetch('room.json').then(r => { if (!r.ok) throw new Error('room.json ' + r.statu
     new GLTFLoader().parse(bytes.buffer, '', gltf => {
       prepare(gltf.scene); applyInPlace(); syncSheet(); writeAddress(); goView('entrance', true); syncAllButton(); captureRoom(); updatePhotoSpots();
       document.getElementById('status').classList.add('done'); requestAnimationFrame(frame);
-      window.viewer = { groups, setOpen, setMode, goView, orbit, walk, scene, camera, renderer, look, setLook, optParts, redraw: () => { dirty = true; } };   // for testing
+      window.viewer = { groups, setOpen, setMode, goView, orbit, walk, scene, camera, renderer, look, setLook, optParts, photo, enterPhoto, exitPhoto, redraw: () => { dirty = true; } };   // for testing
     }, fail);
   });
 }).catch(fail);
