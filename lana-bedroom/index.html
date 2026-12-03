@@ -143,19 +143,17 @@ function fileTexture(url, srgb) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const oakMap = fileTexture('oak.jpg', true), oakNormal = fileTexture('oak_normal.jpg', false), oakRough = fileTexture('oak_rough.jpg', false);
-const boards = canvasTexture(1024, 1024, (g, w, h) => {
-  const rows = 8, rh = h / rows;
-  for (let r = 0; r < rows; r++) { let x = -rnd() * 300;
-    while (x < w) { const len = 260 + rnd() * 380, v = 40 + rnd() * 20;
-      g.fillStyle = `rgb(${v + 16},${v + 1},${v - 9})`; g.fillRect(x, r * rh, len, rh);
-      for (let i = 0; i < 26; i++) { g.fillStyle = rnd() < 0.5 ? `rgba(0,0,0,${0.05 + rnd() * 0.1})` : `rgba(255,214,170,${0.02 + rnd() * 0.04})`; g.fillRect(x, r * rh + rnd() * rh, len, 1 + rnd() * 2); }
-      g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(x, r * rh, 2, rh); x += len; }
-    g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, r * rh, w, 2); }
-});
-const weave = canvasTexture(256, 256, (g, w, h) => {             // fine cloth weave, used as a bump
-  g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
-  for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x += 4) { const v = ((x / 4 + y / 4) % 2 ? 150 : 106) + (rnd() * 30 - 15); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, 4, 4); }
-}, false);
+// Floor, fabrics: free-licence scans from Poly Haven (CC0). The floor scan is toned to the room's dark timber; the fabric
+// scans are neutral 'detail' maps laid over each material's own colour. tile = real size of one repeat, in metres.
+const FLOOR_TILE = 1.7;
+const floorMap = fileTexture('floor.jpg', true), floorNormal = fileTexture('floor_nor.jpg', false), floorRough = fileTexture('floor_rough.jpg', false);
+const DETAIL_MEAN = 0.604;          // linear mean of every detail map
+const FABRIC = {
+  linen:  { tile: 0.271, map: fileTexture('rough_linen_detail.jpg', true), normal: fileTexture('rough_linen_nor.jpg', false), bump: 0.6 },
+  velvet: { tile: 0.284, map: fileTexture('velour_velvet_detail.jpg', true), normal: fileTexture('velour_velvet_nor.jpg', false), bump: 0.7 },
+  boucle: { tile: 0.336, map: fileTexture('curly_teddy_natural_detail.jpg', true), normal: fileTexture('curly_teddy_natural_nor.jpg', false), bump: 1.0 },
+};
+const fabricOf = name => /velvet/i.test(name) ? FABRIC.velvet : /^Bench fabric$/.test(name) ? FABRIC.boucle : FABRIC.linen;
 const rugMap = canvasTexture(1024, 832, (g, w, h) => {           // wool rug: muted field, banded border, speckled pile
   g.fillStyle = '#d8cebc'; g.fillRect(0, 0, w, h);
   for (const [inset, col, lw] of [[18, '#c4b69f', 10], [44, '#a8987f', 4], [60, '#e6dece', 16], [92, '#a8987f', 3]]) { g.strokeStyle = col; g.lineWidth = lw; g.strokeRect(inset, inset, w - 2 * inset, h - 2 * inset); }
@@ -173,17 +171,23 @@ const artMap = canvasTexture(640, 512, (g, w, h) => {            // abstract lan
   for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(255,255,255,${rnd() * 0.05})`; g.fillRect(rnd() * w, rnd() * h, 2, 2); }
 });
 
+{ const pile = new Image(); pile.onload = () => {            // wool pile: the scan is multiplied into the drawn rug
+    const c = rugMap.image, g = c.getContext('2d'); g.globalCompositeOperation = 'multiply'; g.globalAlpha = 1;
+    const t = document.createElement('canvas'); t.width = t.height = 220; t.getContext('2d').drawImage(pile, 0, 0, 220, 220);   // ~0.37 m of pile per 220 px of a 1.7 m rug
+    g.fillStyle = g.createPattern(t, 'repeat'); g.fillRect(0, 0, c.width, c.height); g.globalCompositeOperation = 'lighter'; g.fillStyle = 'rgba(52,50,46,1)'; g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'source-over'; rugMap.needsUpdate = true; dirty = true; };
+  pile.src = 'terry_cloth_detail.jpg'; }
 const MAT = {
   wood: new THREE.MeshStandardMaterial({ map: oakMap, normalMap: oakNormal, normalScale: new THREE.Vector2(0.45, 0.45), roughnessMap: oakRough, roughness: 1.0, metalness: 0, envMapIntensity: 0.45 }),   // natural oak veneer, matte
-  floor: new THREE.MeshStandardMaterial({ map: boards, roughness: 0.32, envMapIntensity: 0.8 }),
-  rug: new THREE.MeshStandardMaterial({ map: rugMap, roughness: 1, envMapIntensity: 0.15 }),
+  floor: new THREE.MeshStandardMaterial({ map: floorMap, normalMap: floorNormal, normalScale: new THREE.Vector2(0.5, 0.5), roughnessMap: floorRough, roughness: 0.8, envMapIntensity: 0.3 }),   // its reflections come from the floor sheen below
+  rug: new THREE.MeshStandardMaterial({ map: rugMap, roughness: 1, envMapIntensity: 0.1 }),
   art: new THREE.MeshStandardMaterial({ map: artMap, roughness: 0.9, envMapIntensity: 0.15 }),
   tint: new THREE.MeshStandardMaterial({ color: 0x4b3a2c, transparent: true, opacity: 0.3, roughness: 0.03, metalness: 0.1, depthWrite: false, envMapIntensity: 1.6 }),
   pane: new THREE.MeshStandardMaterial({ color: 0xdfeaf2, transparent: true, opacity: 0.1, roughness: 0.02, depthWrite: false, envMapIntensity: 1.2 }),
   led: new THREE.MeshBasicMaterial({ color: 0xffdcae, toneMapped: false }),
   spot: new THREE.MeshBasicMaterial({ color: 0xfff1dc, toneMapped: false }),
   sky: new THREE.MeshBasicMaterial({ color: 0xdcecff, toneMapped: false }),
-  curtain: new THREE.MeshStandardMaterial({ color: 0xf1ede4, roughness: 0.95, side: THREE.DoubleSide, transparent: true, opacity: 0.93, envMapIntensity: 0.2 }),
+  curtain: new THREE.MeshStandardMaterial({ color: new THREE.Color(0xf1ede4).multiplyScalar(1 / DETAIL_MEAN), map: FABRIC.linen.map, roughness: 0.95, side: THREE.DoubleSide, transparent: true, opacity: 0.93, envMapIntensity: 0.2 }),
 };
 const SWAP = { 'Oak veneer': 'wood', 'Oak veneer, horizontal grain': 'wood', 'Dark timber floor': 'floor', 'Rug': 'rug', 'Artwork canvas': 'art', 'Tinted glass': 'tint', 'Window glass': 'pane', 'Mirror': 'mirror',
                'LED warm white': 'led', 'Downlight': 'spot', 'Sky outside': 'sky', 'Curtain': 'curtain' };
@@ -191,18 +195,18 @@ const CLOTH = /^(Bedding|Bed velvet|Duvet|Linen|Bench fabric$|Garment|Folded lin
 const UNLIT = new Set(['tint', 'pane', 'mirror', 'led', 'spot', 'sky']);
 
 // Give a mesh texture coordinates from its own faces: grain runs up vertical faces and along the length of horizontal ones.
-function projectUV(mesh, kind, across = false) {   // across: grain runs horizontally (drawer fronts)
+function projectUV(mesh, kind, across = false, tile = 0.16) {   // across: grain runs horizontally (drawer fronts)
   mesh.updateWorldMatrix(true, false);
   const geo = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
   const pos = geo.attributes.position, uv = new Float32Array(pos.count * 2);
   const box = new THREE.Box3().setFromBufferAttribute(pos).applyMatrix4(mesh.matrixWorld), size = box.getSize(new THREE.Vector3());
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), e = new THREE.Vector3();
-  const shift = kind === 'wood' ? rnd() : 0, shiftV = kind === 'wood' ? rnd() : 0, SU = kind === 'cloth' ? 0.16 : OAK_W, SV = kind === 'cloth' ? 0.16 : OAK_H;
+  const shift = kind === 'wood' ? rnd() : 0, shiftV = kind === 'wood' ? rnd() : 0, SU = kind === 'cloth' ? tile : OAK_W, SV = kind === 'cloth' ? tile : OAK_H;
   for (let i = 0; i < pos.count; i += 3) {
     a.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld); b.fromBufferAttribute(pos, i + 1).applyMatrix4(mesh.matrixWorld); c.fromBufferAttribute(pos, i + 2).applyMatrix4(mesh.matrixWorld);
     n.subVectors(b, a).cross(e.subVectors(c, a)); const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
     [a, b, c].forEach((p, k) => { let u, v;
-      if (kind === 'floor') { u = p.x / 2.2; v = p.z / 2.2; }
+      if (kind === 'floor') { u = p.z / FLOOR_TILE; v = p.x / FLOOR_TILE; }
       else if (kind === 'rug') { u = (p.x - box.min.x) / size.x; v = (p.z - box.min.z) / size.z; }
       else if (kind === 'art') { u = (p.x - box.min.x) / size.x; v = (p.y - box.min.y) / size.y; }
       else if (ay >= ax && ay >= az) { if (size.x >= size.z) { u = p.z / SU; v = p.x / SV; } else { u = p.x / SU; v = p.z / SV; } }
@@ -228,6 +232,9 @@ function wallSide(name) {
 }
 
 // A wall mirror: draws the room again from the mirrored viewpoint into a texture, cut off at the glass by a clipping plane.
+const RESET_SCENE = new THREE.Scene(), RESET_TARGET = new THREE.WebGLRenderTarget(1, 1);
+let capturing = false;              // true while the room captures are taken: mirrors and sheens keep still
+const sheens = [];
 class Mirror extends THREE.Mesh {
   constructor(width, height, px) {
     const target = new THREE.WebGLRenderTarget(Math.round(px * width / height), px, { samples: 4, type: THREE.HalfFloatType });
@@ -240,7 +247,7 @@ class Mirror extends THREE.Mesh {
     this.target = target; this.eye = new THREE.PerspectiveCamera(); this.eye.userData.mirror = true; this.cut = new THREE.Plane();
   }
   onBeforeRender(renderer, scene, camera) {
-    if (camera.userData.mirror || this.busy) return;
+    if (capturing || camera.userData.mirror || this.busy) return;
     const here = new THREE.Vector3().setFromMatrixPosition(this.matrixWorld), normal = new THREE.Vector3(0, 0, 1).transformDirection(this.matrixWorld);
     const camPos = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld), view = here.clone().sub(camPos);
     if (view.dot(normal) > 0) return;                              // seen from behind
@@ -254,8 +261,47 @@ class Mirror extends THREE.Mesh {
     const keepTarget = renderer.getRenderTarget(), keepPlanes = renderer.clippingPlanes;
     this.busy = true; this.visible = false; renderer.clippingPlanes = [this.cut];
     renderer.setRenderTarget(this.target); renderer.clear(); renderer.render(scene, eye);
-    renderer.setRenderTarget(keepTarget); renderer.clippingPlanes = keepPlanes; this.visible = true; this.busy = false;
+    // The renderer keeps the mirror pass's clip plane in force for whatever it draws next in the outer frame; an empty
+    // render with the outer planes puts that state back, so later surfaces are not cut by a plane that is no longer there.
+    renderer.clippingPlanes = keepPlanes; renderer.setRenderTarget(RESET_TARGET); renderer.render(RESET_SCENE, camera);
+    renderer.setRenderTarget(keepTarget); this.visible = true; this.busy = false;
   }
+}
+// A soft, partial reflection laid over a glossy surface (the floor, the TV glass): the same mirrored render as Mirror,
+// blurred a little and blended by viewing angle, so furniture meets its own reflection where it stands.
+const LITE = new URLSearchParams(location.search).has('lite');   // ?lite : no reflection passes, for slow phones
+class Sheen extends Mirror {
+  constructor(width, height, px, { strength = 0.5, f0 = 0.05, blur = 2.0, tint = 0xffffff } = {}) {
+    super(width, height, px);
+    const share = this.material.uniforms.textureMatrix; this.material.dispose();
+    this.material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
+      uniforms: { tDiffuse: { value: this.target.texture }, textureMatrix: share, tint: { value: new THREE.Color(tint) }, strength: { value: strength }, f0: { value: f0 },
+                  step: { value: new THREE.Vector2(blur / this.target.width, blur / this.target.height) } },
+      vertexShader: 'uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 vWorld; varying vec3 vN; void main() { vUv = textureMatrix * vec4(position, 1.0); vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `uniform sampler2D tDiffuse; uniform vec3 tint; uniform float strength; uniform float f0; uniform vec2 step; varying vec4 vUv; varying vec3 vWorld; varying vec3 vN;
+#include <common>
+void main() { vec2 uv = vUv.xy / vUv.w; vec3 c = vec3(0.0); float sum = 0.0;
+  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) { float w = 1.0 / (1.0 + float(i * i + j * j)); c += texture2D(tDiffuse, uv + vec2(float(i), float(j)) * step).rgb * w; sum += w; }
+  float cosv = clamp(dot(normalize(cameraPosition - vWorld), vN), 0.0, 1.0);
+  gl_FragColor = vec4(c / sum * tint, strength * (f0 + (1.0 - f0) * pow(1.0 - cosv, 4.0)));
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}` });
+    this.raycast = () => {};                                      // taps pass through to what lies behind
+  }
+}
+function addFloorSheen(mesh) {
+  if (LITE) return;
+  const box = new THREE.Box3().setFromObject(mesh), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+  const sheen = new Sheen(size.x, size.z, Math.round(300 * Math.min(renderer.getPixelRatio(), 1.5)), { strength: 0.8, f0: 0.09, blur: 1.6 });
+  sheen.position.set(c.x, box.max.y + 0.002, c.z); sheen.rotation.x = -Math.PI / 2; sheen.name = 'Floor sheen'; scene.add(sheen); sheens.push(sheen);
+}
+function addGlassSheen(mesh) {                                    // dark glass on the dresser wall: the TV
+  if (LITE) return;
+  const box = new THREE.Box3().setFromObject(mesh), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+  const sheen = new Sheen(size.x, size.y, Math.round(260 * Math.min(renderer.getPixelRatio(), 1.5)), { strength: 0.5, f0: 0.16, blur: 1.0, tint: 0xe8eef2 });
+  sheen.position.set(c.x, c.y, box.min.z - 0.002); sheen.rotation.y = Math.PI; sheen.name = 'TV glass sheen'; scene.add(sheen); sheens.push(sheen);
+  shell.push({ obj: sheen, normal: new THREE.Vector3(0, 0, 1) });
 }
 function addMirror(mesh, name) {
   const box = new THREE.Box3().setFromObject(mesh), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
@@ -264,6 +310,8 @@ function addMirror(mesh, name) {
   mesh.visible = false; shell.push({ obj: glass, normal: new THREE.Vector3(0, 0, 1) });
 }
 
+const zoned = [];                   // every mesh, for the zone reflections
+const dressed = new Set();          // cloth materials already given their fabric maps
 function prepare(root) {
   scene.add(root); root.updateMatrixWorld(true);
   const meshes = []; root.traverse(o => { if (o.isMesh) meshes.push(o); });
@@ -272,13 +320,17 @@ function prepare(root) {
     const info = tagged ? tagged.userData : {}; const name = tagged ? tagged.name.replace(/_/g, ' ') : m.name;
     const kind = SWAP[m.material.name], cloth = !kind && CLOTH.test(m.material.name);
     if (info.lm && !m.geometry.attributes.uv1 && m.geometry.attributes.uv) m.geometry.setAttribute('uv1', m.geometry.attributes.uv);   // the lightmap set travels alone
-    if (kind === 'wood' || kind === 'floor' || kind === 'rug' || kind === 'art') projectUV(m, kind, kind === 'wood' && (info.kind === 'slide' || /horizontal/.test(m.material.name))); else if (cloth) projectUV(m, 'cloth');
+    if (kind === 'wood' || kind === 'floor' || kind === 'rug' || kind === 'art') projectUV(m, kind, kind === 'wood' && (info.kind === 'slide' || /horizontal/.test(m.material.name))); else if (cloth) projectUV(m, 'cloth', false, fabricOf(m.material.name).tile); else if (kind === 'curtain') projectUV(m, 'cloth', false, FABRIC.linen.tile);
     if (kind === 'mirror') { addMirror(m, name); continue; }
     if (kind) m.material = MAT[kind];
-    else { if (cloth) { m.material.bumpMap = weave; m.material.bumpScale = 1.4; } m.material.envMapIntensity = cloth ? 0.25 : 0.5; }
+    else { if (cloth && !dressed.has(m.material)) { dressed.add(m.material); const f = fabricOf(m.material.name);
+        m.material.map = f.map; m.material.color.multiplyScalar(1 / DETAIL_MEAN); m.material.normalMap = f.normal; m.material.normalScale = new THREE.Vector2(f.bump, f.bump); m.material.needsUpdate = true; }
+      m.material.envMapIntensity = cloth ? 0.25 : 0.5; }
     if (info.lm && !UNLIT.has(kind)) { m.material.lightMap = lightmap; m.material.lightMapIntensity = Math.PI * LM_GAIN; }
     if (/^Ceiling/.test(name)) ceiling = tagged; if (/^Downlight/.test(name)) ceilingFittings.push(tagged);
-    if (/^Rug/.test(name)) floorNames.add(m.uuid); if (name === 'Floor') floorNames.add(m.uuid);
+    if (/^Rug/.test(name)) floorNames.add(m.uuid); if (name === 'Floor') { floorNames.add(m.uuid); addFloorSheen(m); }
+    if (name === 'TV screen') addGlassSheen(m);
+    zoned.push(m);
     const normal = wallSide(name); if (normal) shell.push({ obj: tagged, normal });
     if (info.grp) {
       let g = groups.get(info.grp);
@@ -415,12 +467,24 @@ document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click'
 document.getElementById('all').addEventListener('click', () => { const any = [...groups.values()].some(g => g.open); for (const g of groups.values()) setOpen(g, !any); });
 document.getElementById('hints').addEventListener('click', e => { hintsOn = !hintsOn; e.currentTarget.setAttribute('aria-pressed', hintsOn); dirty = true; });
 
-// Reflections: photograph the lit room once from its centre and use that as the environment for every glossy surface.
+// Reflections: photograph the lit room from three places (dresser side, wardrobe side, bed) and give every surface the
+// capture taken nearest to it, so a drawer front by the dresser reflects that end of the room and not its centre.
+const ZONES = [[1.6, 1.35, -0.95], [3.0, 1.35, -2.6], [1.5, 1.2, -3.1]];
 function captureRoom() {
-  const target = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-  const probe = new THREE.CubeCamera(0.05, 30, target); probe.position.set(2.05, 1.35, -1.9); scene.add(probe);
-  const go = () => { probe.update(renderer, scene); scene.environment = pmrem.fromCubemap(target.texture).texture; dirty = true; };
-  go(); setTimeout(go, 1200);                                   // again once the lightmap image has arrived
+  const probes = (LITE ? ZONES.slice(1, 2) : ZONES).map(p => { const target = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    const cam = new THREE.CubeCamera(0.05, 30, target); cam.position.set(...p); scene.add(cam); return { cam, target, env: null, mats: new Map() }; });
+  const centre = new THREE.Vector3();
+  for (const m of zoned) {                                         // one copy of each material per zone it is used in
+    if (!m.material.isMeshStandardMaterial) continue;
+    new THREE.Box3().setFromObject(m).getCenter(centre);
+    let best = probes[0], d = Infinity; for (const z of probes) { const dd = z.cam.position.distanceToSquared(centre); if (dd < d) { d = dd; best = z; } }
+    if (!best.mats.has(m.material)) best.mats.set(m.material, m.material.clone());
+    m.material = best.mats.get(m.material);
+  }
+  const go = () => { capturing = true; for (const q of sheens) q.visible = false;
+    for (const z of probes) { z.cam.update(renderer, scene); if (z.env) z.env.dispose(); z.env = pmrem.fromCubemap(z.target.texture).texture; for (const mat of z.mats.values()) mat.envMap = z.env; }
+    for (const q of sheens) q.visible = true; capturing = false; scene.environment = probes[0].env; dirty = true; };
+  go(); setTimeout(go, 1500); setTimeout(go, 4000);              // again once the lightmap and the texture images have arrived
 }
 
 // ---------- hint dots follow the doors and drawers
@@ -454,7 +518,7 @@ fetch('room.json').then(r => { if (!r.ok) throw new Error('room.json ' + r.statu
   LM_GAIN = j.lightmapGain || LM_GAIN;
   prepare(gltf.scene); goView('entrance', true); syncAllButton(); captureRoom();
   document.getElementById('status').classList.add('done'); requestAnimationFrame(frame);
-  window.viewer = { groups, setOpen, setMode, goView, orbit, walk, redraw: () => { dirty = true; } };
+  window.viewer = { groups, setOpen, setMode, goView, orbit, walk, scene, camera, renderer, redraw: () => { dirty = true; } };   // for testing
   }, fail);
 }).catch(fail);
 </script>
