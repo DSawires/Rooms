@@ -137,20 +137,20 @@ function canvasTexture(w, h, draw, repeatColorSpace = true) {
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const walnut = canvasTexture(1024, 2048, (g, w, h) => {
   const base = g.createLinearGradient(0, 0, w, 0);                // slow colour drift across the leaf
-  for (let i = 0; i <= 8; i++) { const v = rnd(); base.addColorStop(i / 8, `rgb(${Math.round(104 + v * 22)},${Math.round(68 + v * 16)},${Math.round(46 + v * 10)})`); }
+  for (let i = 0; i <= 8; i++) { const v = rnd(); base.addColorStop(i / 8, `rgb(${Math.round(196 + v * 18)},${Math.round(158 + v * 16)},${Math.round(108 + v * 14)})`); }
   g.fillStyle = base; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 520; i++) {                                 // grain lines run the full height so the tile repeats
     const x = rnd() * w, wide = 0.5 + rnd() * rnd() * 4.5, dark = rnd() < 0.66, a = 0.04 + rnd() * 0.17;
     const amp = 1.5 + rnd() * 9, k = 1 + Math.floor(rnd() * 3), ph = rnd() * 6.28;
-    g.strokeStyle = dark ? `rgba(38,22,14,${a})` : `rgba(188,138,98,${a * 0.8})`; g.lineWidth = wide;
+    g.strokeStyle = dark ? `rgba(128,90,50,${a * 0.9})` : `rgba(242,216,176,${a})`; g.lineWidth = wide;
     for (const off of [-w, 0, w]) { g.beginPath();
       for (let y = 0; y <= h; y += 16) { const xx = x + off + amp * Math.sin(ph + (y / h) * 6.2832 * k); y ? g.lineTo(xx, y) : g.moveTo(xx, y); }
       g.stroke(); }
   }
   for (let i = 0; i < 9; i++) { const x = rnd() * w, bw = 30 + rnd() * 90; const gr = g.createLinearGradient(x, 0, x + bw, 0);   // darker heart streaks
-    gr.addColorStop(0, 'rgba(34,18,12,0)'); gr.addColorStop(0.5, `rgba(34,18,12,${0.12 + rnd() * 0.14})`); gr.addColorStop(1, 'rgba(34,18,12,0)');
+    gr.addColorStop(0, 'rgba(150,104,58,0)'); gr.addColorStop(0.5, `rgba(150,104,58,${0.07 + rnd() * 0.1})`); gr.addColorStop(1, 'rgba(150,104,58,0)');
     g.fillStyle = gr; g.fillRect(x, 0, bw, h); }
-  g.fillStyle = 'rgba(24,14,9,0.5)';                              // open pores: short dark dashes along the grain
+  g.fillStyle = 'rgba(112,78,44,0.34)';                           // open pores: short dashes along the grain
   for (let i = 0; i < 9000; i++) g.fillRect(rnd() * w, rnd() * h, 1, 3 + rnd() * 10);
 });
 const walnutRough = canvasTexture(256, 512, (g, w, h) => {      // satin lacquer: sheen varies a little along the grain
@@ -171,12 +171,12 @@ const weave = canvasTexture(256, 256, (g, w, h) => {             // fine cloth w
   for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x += 4) { const v = ((x / 4 + y / 4) % 2 ? 150 : 106) + (rnd() * 30 - 15); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, 4, 4); }
 }, false);
 const rugMap = canvasTexture(1024, 832, (g, w, h) => {           // wool rug: muted field, banded border, speckled pile
-  g.fillStyle = '#6b4a41'; g.fillRect(0, 0, w, h);
-  for (const [inset, col, lw] of [[18, '#bfae94', 10], [44, '#33262a', 5], [60, '#9a7558', 16], [92, '#33262a', 4]]) { g.strokeStyle = col; g.lineWidth = lw; g.strokeRect(inset, inset, w - 2 * inset, h - 2 * inset); }
+  g.fillStyle = '#d8cebc'; g.fillRect(0, 0, w, h);
+  for (const [inset, col, lw] of [[18, '#c4b69f', 10], [44, '#a8987f', 4], [60, '#e6dece', 16], [92, '#a8987f', 3]]) { g.strokeStyle = col; g.lineWidth = lw; g.strokeRect(inset, inset, w - 2 * inset, h - 2 * inset); }
   for (let j = 0; j < 5; j++) for (let i = 0; i < 6; i++) { const cx = 190 + i * 129, cy = 160 + j * 128;
-    g.save(); g.translate(cx, cy); g.rotate(Math.PI / 4); g.strokeStyle = 'rgba(217,196,165,0.55)'; g.lineWidth = 3; g.strokeRect(-30, -30, 60, 60);
-    g.fillStyle = (i + j) % 2 ? 'rgba(51,38,42,0.55)' : 'rgba(154,117,88,0.6)'; g.fillRect(-14, -14, 28, 28); g.restore(); }
-  for (let i = 0; i < 26000; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.10)' : 'rgba(255,235,210,0.08)'; g.fillRect(rnd() * w, rnd() * h, 2, 2); }
+    g.save(); g.translate(cx, cy); g.rotate(Math.PI / 4); g.strokeStyle = 'rgba(168,152,127,0.45)'; g.lineWidth = 3; g.strokeRect(-30, -30, 60, 60);
+    g.fillStyle = (i + j) % 2 ? 'rgba(168,152,127,0.35)' : 'rgba(230,222,206,0.7)'; g.fillRect(-14, -14, 28, 28); g.restore(); }
+  for (let i = 0; i < 26000; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(90,70,50,0.06)' : 'rgba(255,255,255,0.10)'; g.fillRect(rnd() * w, rnd() * h, 2, 2); }
 });
 const artMap = canvasTexture(640, 512, (g, w, h) => {            // abstract landscape in the room's own colours
   g.fillStyle = '#d8c7ad'; g.fillRect(0, 0, w, h);
@@ -188,7 +188,7 @@ const artMap = canvasTexture(640, 512, (g, w, h) => {            // abstract lan
 });
 
 const MAT = {
-  wood: new THREE.MeshStandardMaterial({ map: walnut, roughnessMap: walnutRough, roughness: 0.62, metalness: 0, envMapIntensity: 0.55 }),
+  wood: new THREE.MeshStandardMaterial({ map: walnut, roughnessMap: walnutRough, roughness: 0.78, metalness: 0, envMapIntensity: 0.4 }),   // natural oak veneer, matte
   floor: new THREE.MeshStandardMaterial({ map: boards, roughness: 0.32, envMapIntensity: 0.8 }),
   rug: new THREE.MeshStandardMaterial({ map: rugMap, roughness: 1, envMapIntensity: 0.15 }),
   art: new THREE.MeshStandardMaterial({ map: artMap, roughness: 0.9, envMapIntensity: 0.15 }),
