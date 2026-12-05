@@ -5,6 +5,7 @@ Interactive 3D walkthroughs of room designs by Life Style Decoration. Each room 
 | Room | Folder |
 |---|---|
 | Lana's bedroom | `lana-bedroom/` |
+| Dima's bedroom | `dima-bedroom/` |
 
 ## Hosting
 
