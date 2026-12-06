@@ -215,11 +215,11 @@ const MAT = {
   floor: new THREE.MeshStandardMaterial({ map: floorMap, normalMap: floorNormal, normalScale: new THREE.Vector2(0.5, 0.5), roughnessMap: floorRough, roughness: 0.8, envMapIntensity: 0.3 }),   // its reflections come from the floor sheen below
   rug: new THREE.MeshStandardMaterial({ map: rugMap, roughness: 1, envMapIntensity: 0.1 }),
   art: new THREE.MeshStandardMaterial({ map: artMap, roughness: 0.9, envMapIntensity: 0.15 }),
-  tint: new THREE.MeshStandardMaterial({ color: 0x4b3a2c, transparent: true, opacity: 0.3, roughness: 0.03, metalness: 0.1, depthWrite: false, envMapIntensity: 1.6 }),
+  tint: new THREE.MeshStandardMaterial({ color: 0x6f6455, transparent: true, opacity: 0.24, roughness: 0.03, metalness: 0.1, depthWrite: false, envMapIntensity: 1.6 }),   // lighter grey-bronze: the shelves read through
   pane: new THREE.MeshStandardMaterial({ color: 0xdfeaf2, transparent: true, opacity: 0.1, roughness: 0.02, depthWrite: false, envMapIntensity: 1.2 }),
   led: new THREE.MeshBasicMaterial({ color: 0xffdcae, toneMapped: false }),
   spot: new THREE.MeshBasicMaterial({ color: 0xfff1dc, toneMapped: false }),
-  sky: new THREE.MeshBasicMaterial({ color: 0xdcecff, toneMapped: false }),
+  sky: new THREE.MeshBasicMaterial({ map: fileTexture('window_view.jpg', true), toneMapped: false }),   // garden view from a Poly Haven (CC0) panorama, 'balcony'
   curtain: new THREE.MeshStandardMaterial({ color: new THREE.Color(0xf1ede4).multiplyScalar(1 / DETAIL_MEAN), map: FABRIC.linen.map, roughness: 0.95, side: THREE.DoubleSide, transparent: true, opacity: 0.93, envMapIntensity: 0.2 }),
 };
 MAT.wood.userData.role = 'wood';
@@ -227,6 +227,17 @@ const SWAP = { 'Oak veneer': 'wood', 'Oak veneer, horizontal grain': 'wood', 'Da
                'LED warm white': 'led', 'Downlight': 'spot', 'Sky outside': 'sky', 'Curtain': 'curtain' };
 const CLOTH = /^(Bedding|Bed velvet|Duvet|Linen|Bench fabric$|Garment|Folded linen|Olive velvet)/;   // these get the weave bump
 const UNLIT = new Set(['tint', 'pane', 'mirror', 'led', 'spot', 'sky']);
+
+// The panel outside the window shows a garden view. Its coordinates frame the photo on the window opening plus a margin,
+// so it shifts a little as you walk (plan y = -z in three, height = y).
+function windowViewUV(mesh) {
+  const Y0 = 0.45, Y1 = 3.85, Z0 = 0.05, Z1 = 2.75, pos = mesh.geometry.attributes.position, uv = new Float32Array(pos.count * 2), v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+    uv[2 * i] = THREE.MathUtils.clamp((-v.z - Y0) / (Y1 - Y0), 0, 1); uv[2 * i + 1] = THREE.MathUtils.clamp((v.y - Z0) / (Z1 - Z0), 0, 1);
+  }
+  mesh.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
 
 // Give a mesh texture coordinates from its own faces: grain runs up vertical faces and along the length of horizontal ones.
 function projectUV(mesh, kind, across = false, tile = 0.16) {   // across: grain runs horizontally (drawer fronts)
@@ -356,6 +367,7 @@ function prepare(root) {
     const kind = SWAP[m.material.name], cloth = !kind && CLOTH.test(m.material.name);
     if (info.lm && !m.geometry.attributes.uv1 && m.geometry.attributes.uv) m.geometry.setAttribute('uv1', m.geometry.attributes.uv);   // the lightmap set travels alone
     if (kind === 'wood' || kind === 'floor' || kind === 'rug' || kind === 'art') projectUV(m, kind, kind === 'wood' && (info.kind === 'slide' || /horizontal/.test(m.material.name))); else if (cloth) projectUV(m, 'cloth', false, fabricOf(m.material.name).tile); else if (kind === 'curtain') projectUV(m, 'cloth', false, FABRIC.linen.tile);
+    if (kind === 'sky') windowViewUV(m);
     if (kind === 'mirror') { addMirror(m, name); continue; }
     if (kind) m.material = MAT[kind];
     else { if (cloth && !dressed.has(m.material)) { dressed.add(m.material); const f = fabricOf(m.material.name);
@@ -530,7 +542,7 @@ let recapture = () => {};
 // (room.json lists them); wardrobe doors and lacquer change in place. The address always holds the current look.
 const LOOKS = { wood: ['oak', 'walnut'], doors: ['glass', 'wood'], lacquer: ['ivory', 'white', 'sage'], light: ['day', 'night'] };
 const LACQUER = { ivory: null, white: 0xedeae4, sage: 0xa9b5a4 };      // null: the model's own colour
-const NIGHT = { exposure: 0.4, sky: 0x1d2538, sheen: 0.03 }, DAY = { exposure: 0.92, sky: 0xdcecff, sheen: 0.28 };
+const NIGHT = { exposure: 0.4, sky: 0x1d2538, sheen: 0.03 }, DAY = { exposure: 0.92, sky: 0xffffff, sheen: 0.28 };
 const look = {}; { const q = new URLSearchParams(location.search); for (const [k, v] of Object.entries(LOOKS)) look[k] = v.includes(q.get(k)) ? q.get(k) : v[0]; }
 const DEFAULT_LOOK = Object.fromEntries(Object.entries(LOOKS).map(([k, v]) => [k, v[0]]));
 const isDefaultLook = () => Object.keys(LOOKS).every(k => look[k] === DEFAULT_LOOK[k]);

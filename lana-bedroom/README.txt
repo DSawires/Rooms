@@ -21,3 +21,6 @@ Notes
   - The page asks search engines not to index it (robots noindex). Remove that line in index.html if you want it listed.
   - Turn on gzip or brotli for .json and .js on the host if it is not on already.
   - Fonts load from Google Fonts; everything else is on your domain.
+
+Props and window view (Dec 2026): scanned vases, bowl, basket, plants and picture frame, and the garden view outside
+the window (cropped from the "balcony" panorama), are from Poly Haven (polyhaven.com), CC0. Styling only, not part of the joinery.
