@@ -102,7 +102,7 @@
     <button data-view="entrance">Entrance</button>
     <button data-view="bed">Bed wall</button>
     <button data-view="wardrobe">Wardrobes</button>
-    <button data-view="dresser">Vanity</button>
+    <button data-view="dresser">Desk</button>
   </div>
   <div class="group plate" role="group" aria-label="Doors and drawers">
     <button id="all">Open all</button>
@@ -258,7 +258,7 @@ let ceiling = null, floorNames = new Set(['Floor']); const ceilingFittings = [];
 function wallSide(name) {
   if (/^(Wall B|Window|Curtain|Sky|Balcony|Skirting wall B|Cornice wall B)/.test(name)) return new THREE.Vector3(1, 0, 0);
   if (/^(Wall A|Skirting wall A|Cornice wall A|W1\.?[123] |End panel at the door|Cover panel to the ceiling|Cover panel return)/.test(name)) return new THREE.Vector3(0, 0, -1);   // the wardrobes go with their wall, or their backs show
-  if (/^(Wall D|Entry door|AC unit|Switch wall D|Socket wall D|Vanity mirror|Skirting wall D|Cornice wall D|BK |Book BK|Flat book (250|350)-)/.test(name)) return new THREE.Vector3(-1, 0, 0);   // the bookshelf stands on wall D (Rev 6)
+  if (/^(Wall D|Entry door|AC unit|Switch wall D|Socket wall D|Vanity mirror|Skirting wall D|Cornice wall D|BK |Book BK|Flat book (2400|2600)-)/.test(name)) return new THREE.Vector3(-1, 0, 0);   // the bookshelf stands on wall D
   if (/^(Wall C|Skirting wall C|Cornice wall C|Headboard)/.test(name)) return new THREE.Vector3(0, 0, 1);
   return null;
 }
@@ -414,7 +414,7 @@ function stepGroups(dt) {
 const walk = { x: 0.55, y: 3.35, yaw: 0, pitch: -0.06, fov: 56, to: null };
 const orbit = { az: -0.78, pol: 0.92, dist: 9.2 };
 let mode = 'walk', dirty = true, hintsOn = true;
-const VIEWS = { entrance: [0.55, 3.35, 3.3, 1.0, 1.0], bed: [2.4, 3.25, 1.83, 0.0, 0.9], wardrobe: [3.95, 1.75, 2.4, 4.38, 1.2], dresser: [2.45, 3.05, 0.0, 1.6, 0.95] };
+const VIEWS = { entrance: [0.55, 3.35, 3.3, 1.0, 1.0], bed: [2.4, 3.25, 1.83, 0.0, 0.9], wardrobe: [3.95, 1.75, 2.4, 4.38, 1.2], dresser: [2.55, 2.85, 0.0, 1.05, 0.95] };
 function lookFrom(px, py, tx, ty, th) { const dx = tx - px, dz = -(ty - py); return { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(th - EYE, Math.hypot(dx, dz)) }; }
 function goView(name, instant) {
   const [px, py, tx, ty, th] = VIEWS[name]; const l = lookFrom(px, py, tx, ty, th);
