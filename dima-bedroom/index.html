@@ -91,7 +91,7 @@
 <div id="dock">
   <div class="line"><div id="notice" class="plate" role="status" hidden></div></div>
   <div class="line"><div id="sheet" class="plate" role="group" aria-label="Options" hidden>
-    <div class="row"><span>Doors</span><div class="seg" data-key="doors"><button data-val="glass">Glass doors</button><button data-val="wood">Wood doors</button></div></div>
+    <div class="row"><span>Doors</span><div class="seg" data-key="doors"><button data-val="wood">Oak doors</button><button data-val="glass">Glass centre doors</button></div></div>
     <div class="row"><span>Light</span><div class="seg" data-key="light"><button data-val="day">Day</button><button data-val="night">Evening</button></div></div>
   </div></div>
   <div class="group plate" role="group" aria-label="How to move">
@@ -221,7 +221,9 @@ const MAT = {
   curtain: new THREE.MeshStandardMaterial({ color: new THREE.Color(0xf1ede4).multiplyScalar(1 / DETAIL_MEAN), map: FABRIC.linen.map, roughness: 0.95, side: THREE.DoubleSide, transparent: true, opacity: 0.93, envMapIntensity: 0.2 }),
 };
 MAT.wood.userData.role = 'wood';
-const SWAP = { 'Oak veneer': 'wood', 'Oak veneer, horizontal grain': 'wood', 'Dark timber floor': 'floor', 'Rug': 'rug', 'Artwork canvas': 'art', 'Tinted glass': 'tint', 'Window glass': 'pane', 'Mirror': 'mirror',
+{ const wal = f => { const t = fileTexture(f, f === 'walnut.jpg'); t.repeat.set(OAK_W / WAL_W, OAK_H / WAL_H); return t; };
+  MAT.walnut = new THREE.MeshStandardMaterial({ map: wal('walnut.jpg'), normalMap: wal('walnut_normal.jpg'), normalScale: new THREE.Vector2(0.35, 0.35), roughnessMap: wal('walnut_rough.jpg'), roughness: 1.0, metalness: 0, envMapIntensity: 0.45 }); }
+const SWAP = { 'Oak veneer': 'wood', 'Oak veneer, horizontal grain': 'wood', 'Dark timber floor': 'floor', 'Rug': 'rug', 'Artwork canvas': 'art', 'Tinted glass': 'tint', 'Window glass': 'pane', 'Mirror': 'mirror', 'Walnut veneer': 'walnut',
                'LED warm white': 'led', 'Downlight': 'spot', 'Sky outside': 'sky', 'Curtain': 'curtain' };
 const CLOTH = /^(Bedding|Bed velvet|Duvet|Linen|Bench fabric$|Garment|Folded linen|Olive velvet)/;   // these get the weave bump
 const UNLIT = new Set(['tint', 'pane', 'mirror', 'led', 'spot', 'sky']);
@@ -257,9 +259,9 @@ let ceiling = null, floorNames = new Set(['Floor']); const ceilingFittings = [];
 
 function wallSide(name) {
   if (/^(Wall B|Window|Curtain|Sky|Balcony|Skirting wall B|Cornice wall B)/.test(name)) return new THREE.Vector3(1, 0, 0);
-  if (/^(Wall A|Skirting wall A|Cornice wall A|W1\.?[123] |End panel at the door|Cover panel to the ceiling|Cover panel return)/.test(name)) return new THREE.Vector3(0, 0, -1);   // the wardrobes go with their wall, or their backs show
-  if (/^(Wall D|Entry door|AC unit|Switch wall D|Socket wall D|Vanity mirror|Skirting wall D|Cornice wall D|BK |Book BK|Flat book (2400|2600)-)/.test(name)) return new THREE.Vector3(-1, 0, 0);   // the bookshelf stands on wall D
-  if (/^(Wall C|Skirting wall C|Cornice wall C|Headboard)/.test(name)) return new THREE.Vector3(0, 0, 1);
+  if (/^(Wall A|Skirting wall A|Cornice wall A|WA[123] |End panel at|Cover panel to the ceiling|Cover panel return)/.test(name)) return new THREE.Vector3(0, 0, -1);   // the wardrobes go with their wall, or their backs show
+  if (/^(Wall D|Entry door|AC unit|Switch wall D|Socket wall D|Vanity mirror|Skirting wall D|Cornice wall D)/.test(name)) return new THREE.Vector3(-1, 0, 0);   // the bookshelf stands on wall D
+  if (/^(Wall C|Skirting wall C|Cornice wall C|Headboard|WC[12] |WC cover|WC scribe|T[12] |Bridge|Bay |BS |Book T|Flat book|Bedside lamp)/.test(name)) return new THREE.Vector3(0, 0, 1);   // the bed-wall joinery goes with its wall
   return null;
 }
 
@@ -335,11 +337,20 @@ function addGlassSheen(mesh) {                                    // dark glass 
   sheen.position.set(c.x, c.y, box.min.z - 0.002); sheen.rotation.y = Math.PI; sheen.name = 'TV glass sheen'; scene.add(sheen); sheens.push(sheen);
   shell.push({ obj: sheen, normal: new THREE.Vector3(0, 0, 1) });
 }
-function addMirror(mesh, name) {
+function addMirror(mesh, name, fixed) {
   const box = new THREE.Box3().setFromObject(mesh), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
-  const glass = new Mirror(size.z, size.y, Math.min(1024, Math.round(560 * renderer.getPixelRatio())));
-  glass.position.set(box.max.x + 0.002, c.y, c.z); glass.rotation.y = Math.PI / 2; glass.name = name; scene.add(glass);
-  mesh.visible = false; shell.push({ obj: glass, normal: new THREE.Vector3(-1, 0, 0) });
+  const onD = size.x < size.z;                                     // thin across x: on wall D
+  const glass = new Mirror(onD ? size.z : size.x, size.y, Math.min(1024, Math.round(560 * renderer.getPixelRatio())));
+  if (onD) { glass.position.set(box.max.x + 0.002, c.y, c.z); glass.rotation.y = Math.PI / 2; }
+  else { glass.position.set(c.x, c.y, box.min.z - 0.002); glass.rotation.y = Math.PI; }
+  glass.name = name; scene.add(glass); glass.updateMatrixWorld(true);
+  mesh.visible = false; if (fixed) shell.push({ obj: glass, normal: onD ? new THREE.Vector3(-1, 0, 0) : new THREE.Vector3(0, 0, 1) });
+  return glass;
+}
+function groupOf(info) {
+  let g = groups.get(info.grp);
+  if (!g) { g = { name: info.grp, kind: info.kind, inside: info.inside || null, t: 0, open: false, parts: [], info }; groups.set(info.grp, g); }
+  return g;
 }
 
 const zoned = [];                   // every mesh, for the zone reflections
@@ -353,8 +364,8 @@ function prepare(root) {
     const info = tagged ? tagged.userData : {}; const name = tagged ? tagged.name.replace(/_/g, ' ') : m.name;
     const kind = SWAP[m.material.name], cloth = !kind && CLOTH.test(m.material.name);
     if (info.lm && !m.geometry.attributes.uv1 && m.geometry.attributes.uv) m.geometry.setAttribute('uv1', m.geometry.attributes.uv);   // the lightmap set travels alone
-    if (kind === 'wood' || kind === 'floor' || kind === 'rug' || kind === 'art') projectUV(m, kind, kind === 'wood' && (info.kind === 'slide' || /horizontal/.test(m.material.name))); else if (cloth) projectUV(m, 'cloth', false, fabricOf(m.material.name).tile); else if (kind === 'curtain') projectUV(m, 'cloth', false, FABRIC.linen.tile);
-    if (kind === 'mirror') { addMirror(m, name); continue; }
+    if (kind === 'wood' || kind === 'walnut' || kind === 'floor' || kind === 'rug' || kind === 'art') projectUV(m, kind === 'walnut' ? 'wood' : kind, (kind === 'wood' || kind === 'walnut') && (info.kind === 'slide' || /horizontal/.test(m.material.name))); else if (cloth) projectUV(m, 'cloth', false, fabricOf(m.material.name).tile); else if (kind === 'curtain') projectUV(m, 'cloth', false, FABRIC.linen.tile);
+    if (kind === 'mirror') { const glass = addMirror(m, name, !info.grp); if (info.grp) { const g = groupOf(info); g.parts.push(glass); glass.userData.group = g; } continue; }
     if (kind) m.material = MAT[kind];
     else { if (cloth && !dressed.has(m.material)) { dressed.add(m.material); const f = fabricOf(m.material.name);
         m.material.map = f.map; m.material.color.multiplyScalar(1 / DETAIL_MEAN); m.material.normalMap = f.normal; m.material.normalScale = new THREE.Vector2(f.bump, f.bump); m.material.needsUpdate = true; }
@@ -368,8 +379,7 @@ function prepare(root) {
     zoned.push(m);
     const normal = wallSide(name); if (normal) shell.push({ obj: tagged, normal });
     if (info.grp) {
-      let g = groups.get(info.grp);
-      if (!g) { g = { name: info.grp, kind: info.kind, inside: info.inside || null, t: 0, open: false, parts: [], info }; groups.set(info.grp, g); }
+      const g = groupOf(info);
       g.parts.push(tagged); m.userData.group = g;
     }
   }
@@ -411,10 +421,10 @@ function stepGroups(dt) {
 }
 
 // ---------- moving about
-const walk = { x: 0.55, y: 3.35, yaw: 0, pitch: -0.06, fov: 56, to: null };
+const walk = { x: 0.55, y: 3.4, yaw: 0, pitch: -0.06, fov: 56, to: null };
 const orbit = { az: -0.78, pol: 0.92, dist: 9.2 };
 let mode = 'walk', dirty = true, hintsOn = true;
-const VIEWS = { entrance: [0.55, 3.35, 3.3, 1.0, 1.0], bed: [2.4, 3.25, 1.83, 0.0, 0.9], wardrobe: [3.95, 1.75, 2.4, 4.38, 1.2], dresser: [2.55, 2.85, 0.0, 1.05, 0.95] };
+const VIEWS = { entrance: [0.55, 3.4, 3.3, 0.8, 1.0], bed: [2.3, 3.45, 2.3, 0.0, 1.05], wardrobe: [3.9, 2.0, 2.3, 4.38, 1.2], dresser: [2.45, 2.9, 0.0, 2.05, 0.9] };
 function lookFrom(px, py, tx, ty, th) { const dx = tx - px, dz = -(ty - py); return { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(th - EYE, Math.hypot(dx, dz)) }; }
 function goView(name, instant) {
   const [px, py, tx, ty, th] = VIEWS[name]; const l = lookFrom(px, py, tx, ty, th);
@@ -527,7 +537,7 @@ let recapture = () => {};
 
 // ---------- looks. Wood and light change how light bounces round the room, so each pair has its own baked lightmap
 // (room.json lists them); wardrobe doors and lacquer change in place. The address always holds the current look.
-const LOOKS = { doors: ['glass', 'wood'], light: ['day', 'night'] };
+const LOOKS = { doors: ['wood', 'glass'], light: ['day', 'night'] };
 const LACQUER = { ivory: null, white: 0xedeae4, sage: 0xa9b5a4 };      // null: the model's own colour
 const NIGHT = { exposure: 0.4, sky: 0x1d2538, sheen: 0.03 }, DAY = { exposure: 0.92, sky: 0xdcecff, sheen: 0.28 };
 const look = {}; { const q = new URLSearchParams(location.search); for (const [k, v] of Object.entries(LOOKS)) look[k] = v.includes(q.get(k)) ? q.get(k) : v[0]; }
