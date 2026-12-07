@@ -55,6 +55,9 @@
 
   #status { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; font-size: 14px; color: var(--ink-soft); background: var(--room); transition: opacity 0.5s; }
   #status.done { opacity: 0; pointer-events: none; }
+  #bar { width: min(240px, 62vw); height: 4px; margin: 16px auto 0; border-radius: 2px; background: var(--line); overflow: hidden; }
+  #bar i { display: block; width: 0; height: 100%; border-radius: 2px; background: var(--brass); transition: width 0.25s ease-out; }
+  #bar.off { visibility: hidden; }
   #status b { display: block; font-family: var(--display); font-weight: 400; font-size: 24px; color: var(--ink); margin-bottom: 6px; }
   /* Options sheet and notices sit in the dock's flow, above the button rows */
   .line { flex: 0 0 100%; display: flex; justify-content: center; pointer-events: none !important; }   /* a full row of its own */
@@ -111,7 +114,7 @@
   </div>
 </div>
 
-<div id="status"><div><b>Dima's bedroom</b><span id="status-text">Loading the room…</span></div></div>
+<div id="status"><div><b>Dima's bedroom</b><span id="status-text">Loading the room…</span><div id="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div></div></div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -624,17 +627,29 @@ function frame(now) {
 }
 
 // the model travels as base64 inside room.json (the host serves JSON, not .glb)
-const fail = err => { document.getElementById('status-text').textContent = 'The room model did not load. Reload the page to try again.'; console.error(err); };
-fetch('room.json').then(r => { if (!r.ok) throw new Error('room.json ' + r.status); return r.json(); }).then(j => {
+const fail = err => { document.getElementById('status-text').textContent = 'The room model did not load. Reload the page to try again.'; document.getElementById('bar').classList.add('off'); console.error(err); };
+// loading bar: the model download is most of the wait (0 to 80%), then the lightmap and wood (to 92%), then building the room
+const ROOM_BYTES = 8474759;                                         // size of room.json, used when the server does not say (compressed transfer)
+function progress(f) { const p = Math.max(0, Math.min(1, f)), b = document.getElementById('bar'); b.firstElementChild.style.width = (p * 100).toFixed(1) + '%'; b.setAttribute('aria-valuenow', Math.round(p * 100)); }
+async function fetchRoom() {
+  const r = await fetch('room.json'); if (!r.ok) throw new Error('room.json ' + r.status);
+  if (!r.body || !r.body.getReader) return r.json();
+  const total = (!r.headers.get('content-encoding') && Number(r.headers.get('content-length'))) || ROOM_BYTES;
+  const reader = r.body.getReader(), chunks = []; let got = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; progress(0.8 * got / total); }
+  return JSON.parse(await new Blob(chunks).text());
+}
+fetchRoom().then(j => {
+  progress(0.8);
   const bin = atob(j.data), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   LM_GAIN = j.lightmapGain || LM_GAIN; LMS = j.lightmaps || null;
   if (!lightmapEntry(keyOf(look))) { look.wood = 'oak'; look.light = 'day'; }        // a look this room was not baked for
   const key = keyOf(look), L = new THREE.TextureLoader();
   return Promise.all([woodMaps(look.wood), L.loadAsync(lightmapEntry(key).file).then(lightmapTexture)]).then(([maps, tex]) => {
-    lightmap = tex; LM_GAIN = lightmapEntry(key).gain; lmKey = key; MAT.wood.map = maps.map; MAT.wood.normalMap = maps.normal; MAT.wood.roughnessMap = maps.rough; MAT.wood.normalScale.set(maps.ns, maps.ns); woodNow = maps;
+    progress(0.92); lightmap = tex; LM_GAIN = lightmapEntry(key).gain; lmKey = key; MAT.wood.map = maps.map; MAT.wood.normalMap = maps.normal; MAT.wood.roughnessMap = maps.rough; MAT.wood.normalScale.set(maps.ns, maps.ns); woodNow = maps;
     new GLTFLoader().parse(bytes.buffer, '', gltf => {
       prepare(gltf.scene); applyInPlace(); syncSheet(); writeAddress(); goView('entrance', true); syncAllButton(); captureRoom(); updatePhotoSpots();
-      document.getElementById('status').classList.add('done'); requestAnimationFrame(frame);
+      progress(1); document.getElementById('status').classList.add('done'); requestAnimationFrame(frame);
       window.viewer = { groups, setOpen, setMode, goView, orbit, walk, scene, camera, renderer, look, setLook, optParts, redraw: () => { dirty = true; } };   // for testing
     }, fail);
   });
