@@ -383,7 +383,7 @@ function prepare(root) {
     const normal = wallSide(name); if (normal) shell.push({ obj: tagged, normal });
     if (info.grp) {
       let g = groups.get(info.grp);
-      if (!g) { g = { name: info.grp, kind: info.kind, inside: info.inside || null, t: 0, open: false, parts: [], info }; groups.set(info.grp, g); }
+      if (!g) { g = { name: info.grp, kind: info.kind, inside: info.inside ? String(info.inside).split('|') : [], t: 0, open: false, parts: [], info }; groups.set(info.grp, g); }
       g.parts.push(tagged); m.userData.group = g;
     }
   }
@@ -402,8 +402,8 @@ function prepare(root) {
 }
 
 function setOpen(g, open) {
-  if (open && g.inside) { const p = groups.get(g.inside); if (p && !p.open) setOpen(p, true); }
-  if (!open) for (const c of groups.values()) if (c.inside === g.name && c.open) setOpen(c, false);
+  if (open) for (const n of g.inside) { const p = groups.get(n); if (p && !p.open) setOpen(p, true); }   // a drawer behind a pair of doors opens both
+  if (!open) for (const c of groups.values()) if (c.inside.includes(g.name) && c.open) setOpen(c, false);
   g.open = open; g.dot.classList.toggle('open', open); dirty = true; syncAllButton();
 }
 function toggle(g) { setOpen(g, !g.open); }
@@ -413,8 +413,8 @@ function stepGroups(dt) {
   let moving = false;
   for (const g of groups.values()) {
     let target = g.open ? 1 : 0;
-    if (g.open && g.inside && groups.get(g.inside).t < 0.85) target = g.t;                       // wait for the door in front
-    if (!g.open) for (const c of groups.values()) if (c.inside === g.name && c.t > 0.05) target = g.t;   // wait for the drawers
+    if (g.open && g.inside.some(n => (groups.get(n)?.t ?? 1) < 0.85)) target = g.t;                       // wait for the door in front
+    if (!g.open) for (const c of groups.values()) if (c.inside.includes(g.name) && c.t > 0.05) target = g.t;   // wait for the drawers
     if (Math.abs(target - g.t) > 0.0005) {
       g.t = reduceMotion ? target : g.t + (target - g.t) * Math.min(1, dt * 7); if (Math.abs(target - g.t) < 0.002) g.t = target; moving = true;
       const s = g.t * g.t * (3 - 2 * g.t);
@@ -607,7 +607,7 @@ const v3 = new THREE.Vector3(), camDir = new THREE.Vector3();
 function placeDots(w, h) {
   camera.getWorldDirection(camDir);
   for (const g of groups.values()) {
-    const blocked = g.inside && groups.get(g.inside).t < 0.6;
+    const blocked = g.inside.some(n => (groups.get(n)?.t ?? 1) < 0.6);
     g.anchor.getWorldPosition(v3); const ahead = v3.clone().sub(camera.position).dot(camDir) > 0.2; v3.project(camera);
     const show = hintsOn && !blocked && ahead && Math.abs(v3.x) < 1 && Math.abs(v3.y) < 1;
     g.dot.style.display = show ? '' : 'none';
