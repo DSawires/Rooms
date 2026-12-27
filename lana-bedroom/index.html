@@ -390,6 +390,7 @@ function prepare(root) {
   for (const g of groups.values()) {
     const pivot = new THREE.Group(); const i = g.info;
     if (g.kind === 'hinge') { pivot.position.set(i.hx / 1000, 0, -i.hy / 1000); g.angle = THREE.MathUtils.degToRad(i.ang); }
+    else if (g.kind === 'flap') { pivot.position.set(i.hx / 1000, i.hz / 1000, -i.hy / 1000); g.angle = THREE.MathUtils.degToRad(i.ang); }   // lift-up flap: hinge line along plan x or y
     else g.travel = new THREE.Vector3(i.dx / 1000, 0, -i.dy / 1000);
     scene.add(pivot); pivot.updateMatrixWorld(true);
     const box = new THREE.Box3(); g.parts.forEach(p => { box.expandByObject(p); pivot.attach(p); });
@@ -402,6 +403,7 @@ function prepare(root) {
 }
 
 function setOpen(g, open) {
+  const clash = open && groups.get(g.info.clash); if (clash && clash.open) setOpen(clash, false);              // two leaves in one corner: only one stands open
   if (open) for (const n of g.inside) { const p = groups.get(n); if (p && !p.open) setOpen(p, true); }   // a drawer behind a pair of doors opens both
   if (!open) for (const c of groups.values()) if (c.inside.includes(g.name) && c.open) setOpen(c, false);
   g.open = open; g.dot.classList.toggle('open', open); dirty = true; syncAllButton();
@@ -414,11 +416,14 @@ function stepGroups(dt) {
   for (const g of groups.values()) {
     let target = g.open ? 1 : 0;
     if (g.open && g.inside.some(n => (groups.get(n)?.t ?? 1) < 0.85)) target = g.t;                       // wait for the door in front
+    if (g.open && (groups.get(g.info.clash)?.t ?? 0) > 0.05) target = g.t;                                  // wait for the leaf in the way
     if (!g.open) for (const c of groups.values()) if (c.inside.includes(g.name) && c.t > 0.05) target = g.t;   // wait for the drawers
     if (Math.abs(target - g.t) > 0.0005) {
       g.t = reduceMotion ? target : g.t + (target - g.t) * Math.min(1, dt * 7); if (Math.abs(target - g.t) < 0.002) g.t = target; moving = true;
       const s = g.t * g.t * (3 - 2 * g.t);
-      if (g.kind === 'hinge') g.pivot.rotation.y = s * g.angle; else g.pivot.position.copy(g.home).addScaledVector(g.travel, s);
+      if (g.kind === 'hinge') g.pivot.rotation.y = s * g.angle;
+      else if (g.kind === 'flap') { if (g.info.axis === 'x') g.pivot.rotation.x = s * g.angle; else g.pivot.rotation.z = -s * g.angle; }
+      else g.pivot.position.copy(g.home).addScaledVector(g.travel, s);
     } else if (target !== g.t) { g.t = target; moving = true; }
   }
   return moving;
